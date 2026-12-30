@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Loomingo — Learn their language</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<header>
+  <div class="logo"><img src="logo.png" alt=""> Loo<span>mingo</span></div>
+  <div class="userMenuWrap">
+    <button id="who" class="whoBtn" onclick="toggleUserMenu(event)"></button>
+    <div id="userMenu" class="userMenu hidden">
+      <button onclick="toggleSettings(event)">⚙️ Settings ▸</button>
+      <div id="settingsMenu" class="settingsMenu hidden">
+        <button onclick="setTheme('light')">☀️ Light mode</button>
+        <button onclick="setTheme('dark')">🌙 Dark mode</button>
+      </div>
+      <button onclick="logout()">🚪 Log out</button>
+    </div>
+  </div>
+</header>
+<div class="wrap">
+  <div id="auth" class="card">
+    <img class="mascot" src="logo-waving.png" alt="">
+    <h2>Learn your partner's language</h2>
+    <p>Fill this in, then choose: <strong>Create Account</strong> if you're new, or <strong>Login</strong> if you already have one.</p>
+    <input id="name" placeholder="Your full name" autocomplete="name">
+    <input id="email" type="email" placeholder="Email" autocomplete="email">
+    <input id="pass" type="password" placeholder="Password" autocomplete="current-password">
+    <button onclick="signup()">Create Account</button>
+    <button class="ghost" onclick="login()">Login</button>
+    <p id="authMsg"></p>
+  </div>
+
+  <div id="home" class="hidden">
+    <div class="card" id="partnerCard">
+      <button class="closeX" onclick="hidePartnerCard()">✕</button>
+      <h2 id="hello"></h2>
+      <p>Your partner code — share it so your partner can link and watch your progress:</p>
+      <div class="code" id="myCode"></div>
+      <input id="linkCode" placeholder="Enter your partner's code to link">
+      <button onclick="link()">Link Partner</button>
+      <p id="linkMsg"></p>
+    </div>
+    <div class="card">
+      <p>I want to learn:</p>
+      <select id="langPick" onchange="changeLanguage(this.value)"></select>
+    </div>
+    <button id="partnerSideBtn" class="sideBtn hidden" onclick="showPartnerCard()">🔗 Partner code</button>
+
+    <nav class="tabs">
+      <button onclick="showTab('learn')">📚 Learn</button>
+      <button onclick="showTab('stories')">📖 Stories</button>
+      <button onclick="showTab('books')">📕 Books</button>
+      <button onclick="showTab('challenges')">⚔️ Challenges</button>
+      <button onclick="showTab('prizes')">🎁 Prizes</button>
+      <button onclick="showTab('badges')">🏅 Badges</button>
+    </nav>
+
+    <section id="tab-learn" class="card"><h2 id="learnTitle"></h2><div id="levels"></div></section>
+
+    <section id="tab-stories" class="card hidden">
+      <h2>📖 Short stories</h2>
+      <p>3-page stories. Left: your language. Right: English.</p>
+      <div id="storyList"></div>
+      <div id="storyReader" class="hidden">
+        <h3 id="storyTitle"></h3>
+        <div class="bookPages">
+          <div class="page"><small id="storyLangLabel"></small><p id="storyLeft"></p></div>
+          <div class="page"><small>English</small><p id="storyRight"></p></div>
+        </div>
+        <p id="storyPageNum" style="text-align:center"></p>
+        <div class="row">
+          <button class="ghost" onclick="storyPage(-1)">← Back</button>
+          <button onclick="storyPage(1)">Next →</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-books" class="card hidden">
+      <h2>📕 Longer books</h2>
+      <p>Read chapter by chapter, side by side with English.</p>
+      <div id="bookList"></div>
+      <div id="bookReader" class="hidden">
+        <h3 id="bookTitle"></h3>
+        <div class="bookPages">
+          <div class="page"><small id="bookLangLabel"></small><p id="bookLeft"></p></div>
+          <div class="page"><small>English</small><p id="bookRight"></p></div>
+        </div>
+        <p id="bookPageNum" style="text-align:center"></p>
+        <div class="row">
+          <button class="ghost" onclick="bookPage(-1)">← Back</button>
+          <button onclick="bookPage(1)">Next →</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-challenges" class="card hidden">
+      <h2>⚔️ Challenges</h2>
+      <p>Pick a difficulty. Beat the clock, earn badges.</p>
+      <div class="row">
+        <button onclick="startChallenge('easy')">🟢 Easy · 10 Q · 90s</button>
+        <button onclick="startChallenge('medium')">🟡 Medium · 15 Q · 90s</button>
+        <button onclick="startChallenge('hard')">🔴 Hard · 20 Q · 60s</button>
+      </div>
+      <div id="challengeBox" class="hidden">
+        <div class="bar"><div id="chProg"></div></div>
+        <p style="text-align:center">⏱ <span id="chTimer"></span>s · Score <span id="chScore"></span></p>
+        <div class="phrase" id="chPhrase"></div>
+        <div class="pron" id="chPron"></div>
+        <div id="chChoices"></div>
+        <p id="chMsg" style="text-align:center;font-weight:700"></p>
+      </div>
+    </section>
+
+    <section id="tab-prizes" class="card hidden">
+      <h2>🎁 Saved prizes</h2>
+      <div id="prizeList"></div>
+      <h3 style="margin-top:18px">Your partner's prizes</h3>
+      <div id="partnerPrizeList"></div>
+    </section>
+
+    <section id="tab-badges" class="card hidden">
+      <h2>🏅 Your badges</h2>
+      <div id="badges" class="badges"></div>
+    </section>
+  </div>
+
+  <div id="lesson" class="hidden"><div class="card">
+    <div class="bar"><div id="prog"></div></div>
+    <div class="lessonTop">
+      <img id="lessonMascot" src="logo-waving.png" alt="">
+      <div>
+        <div class="xp">⭐ <span id="xpCount">0</span> XP</div>
+        <div class="streak" id="streakLabel"></div>
+      </div>
+    </div>
+    <p id="partLabel" style="text-align:center;font-weight:700"></p>
+    <div id="quizBox">
+      <p style="text-align:center" id="quizPrompt">What does this mean?</p>
+      <div class="phrase" id="phrase"></div>
+      <div class="pron" id="pron"></div>
+      <div id="choices"></div>
+      <input id="typeInput" class="hidden" placeholder="Type the answer here">
+      <button id="typeBtn" class="hidden" onclick="checkTyped()">Check</button>
+      <p id="feedback" style="text-align:center;font-weight:700"></p>
+      <button id="nextBtn" class="hidden" onclick="next()">Next</button>
+    </div>
+    <button class="ghost" onclick="showHome()">Quit level</button>
+  </div></div>
+  <div id="confetti"></div>
+
+  <div id="done" class="hidden"><div class="card" style="text-align:center">
+    <img class="mascot" src="logo-party.png" alt="">
+    <h2 id="doneTitle"></h2><p id="doneScore"></p>
+    <div class="prize">
+      <p>🎁 Your level prize:</p>
+      <input id="prizeInput" placeholder="e.g. Movie night, pierogi dinner, game night">
+      <button onclick="savePrize()">Save prize</button>
+      <p id="prizeMsg"></p>
+    </div>
+    <button onclick="showHome()">Back to levels</button>
+  </div></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
