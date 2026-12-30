@@ -21,34 +21,46 @@ Arabic:{flag:"🇸🇦",phrases:[["مرحبا","mar-HA-ba","Hello"],["شكرا",
 const LEVEL_THEMES = ["Greetings","Family & Home","Food & Drink","Everyday Life","Feelings","Out & About","Questions","Sentences","Conversation","Hard Mode I","Hard Mode II","Boss Level"];
 const LEVEL_ICONS = ["👋","🏠","🍽️","🌅","💛","🛍️","❓","💬","🗣️","🔥","⚡","👑"];
 
-let me=null, profile=null, myProgress={}, partnerProgress=[];
+let me=null, profile=null, myProgress={}, partnerProgress=[], partnerName=null, partnerProfile=null;
 let curLang="Polish", LEVELS=[];
 let curLevel=0, part=1, curQ=0, score=0, questions=[], levelPhrases=[];
-let curStory=0, storyPg=0, curBook=0, bookPg=0;
+let readerPages=[], readerIdx=0, readerFrom='stories', readerLabel='Page';
 let chQs=[], chIdx=0, chScore=0, chTime=0, chTimerId=null, chDiff="easy";
 let xp=0, streak=0;
+let activitySet=new Set(), partnerActivitySet=new Set(), chatPollId=null;
 const $=id=>document.getElementById(id);
 function msg(t){ $('authMsg').textContent=t; }
 function makeCode(){ return Math.random().toString(36).slice(2,8).toUpperCase(); }
 function shuffle(a){ return a.sort(()=>Math.random()-.5); }
 function formValues(){ return { name:$('name').value.trim(), email:$('email').value.trim().toLowerCase(), pass:$('pass').value }; }
+function todayKey(d){ d=d||new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-// Theme + user dropdown
 function setTheme(theme){
   document.body.classList.toggle('light', theme==='light');
   localStorage.setItem('loomingoTheme', theme);
+  $('themeLightBtn').classList.toggle('activeTheme', theme==='light');
+  $('themeDarkBtn').classList.toggle('activeTheme', theme==='dark');
 }
 function toggleUserMenu(e){
   e.stopPropagation();
   $('userMenu').classList.toggle('hidden');
 }
-function toggleSettings(e){
-  e.stopPropagation();
-  $('settingsMenu').classList.toggle('hidden');
-}
 document.addEventListener('click', e=>{
   if(!e.target.closest('.userMenuWrap')) $('userMenu').classList.add('hidden');
 });
+function showPage(page){
+  ['home','partner','streaks','stories','books','reader','challenges','prizes','badges','settings'].forEach(p=>{
+    $('page-'+p).classList.toggle('hidden', p!==page);
+  });
+  $('userMenu').classList.add('hidden');
+  if(page==='settings') renderSettings();
+  if(page==='partner'){ renderPartner(); loadMessages(); clearInterval(chatPollId); chatPollId=setInterval(loadMessages,4000); }
+  else clearInterval(chatPollId);
+  if(page==='streaks') renderStreaks();
+  if(page==='prizes'){ buildWheel(); loadUserPrizes(); }
+  window.scrollTo({top:0,behavior:'smooth'});
+}
 setTheme(localStorage.getItem('loomingoTheme') || 'dark');
 
 function confettiBurst(n){
@@ -73,6 +85,155 @@ function cheer(correct){
     streak=0; $('lessonMascot').src='logo-waving.png'; $('streakLabel').textContent='';
   }
   $('xpCount').textContent=xp;
+}
+
+// ---------- Streaks, minutes, reminder ----------
+function computeStreak(set){
+  let count=0; const d=new Date();
+  if(!set.has(todayKey(d))) d.setDate(d.getDate()-1);
+  while(set.has(todayKey(d))){ count++; d.setDate(d.getDate()-1); }
+  return count;
+}
+function minutesToday(){
+  return Math.floor((parseInt(localStorage.getItem('loomingoSec_'+todayKey())||'0'))/60);
+}
+setInterval(()=>{
+  if(!me || document.hidden) return;
+  const k='loomingoSec_'+todayKey();
+  localStorage.setItem(k, String(parseInt(localStorage.getItem(k)||'0')+10));
+  renderGoalMini();
+  if(!$('page-streaks').classList.contains('hidden')) renderGoal();
+},10000);
+function goalMinutes(){ return (profile && profile.daily_goal) || 15; }
+function renderGoalMini(){
+  const el=$('goalMini'); if(!el || !profile) return;
+  el.textContent=minutesToday()+' / '+goalMinutes()+' min today';
+}
+function renderGoal(){
+  const mins=minutesToday(), goal=goalMinutes();
+  $('goalToday').textContent = mins>=goal
+    ? '🎉 Goal smashed! '+mins+' of '+goal+' minutes today.'
+    : 'Today: '+mins+' of '+goal+' minutes. '+(goal-mins)+' to go — you got this!';
+  $('goalProg').style.width=Math.min(100, mins/goal*100)+'%';
+  document.querySelectorAll('.goalBtn').forEach(b=>{
+    b.classList.toggle('activeGoal', parseInt(b.textContent)===goal);
+  });
+}
+async function setGoal(mins){
+  if(!mins || mins<1) return;
+  await sb.from('profiles').update({ daily_goal:mins }).eq('id',me.id);
+  profile.daily_goal=mins;
+  renderGoal(); renderGoalMini(); renderStreakBadges();
+}
+async function saveReminder(){
+  const t=$('reminderTime').value;
+  if(!t) return;
+  localStorage.setItem('loomingoReminder', t);
+  if('Notification' in window && Notification.permission==='default') await Notification.requestPermission();
+  $('reminderMsg').textContent='⏰ Reminder set for '+t+' every day. Keep this tab open and Loomingo will nudge you.';
+}
+setInterval(()=>{
+  const t=localStorage.getItem('loomingoReminder');
+  if(!t || !me) return;
+  const now=new Date();
+  const hhmm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  const firedKey='loomingoReminderFired_'+todayKey();
+  if(hhmm===t && !localStorage.getItem(firedKey) && minutesToday()<goalMinutes()){
+    localStorage.setItem(firedKey,'1');
+    const text='🔥 Streak check! '+minutesToday()+' of '+goalMinutes()+' minutes done today. A few phrases keeps it alive!';
+    if('Notification' in window && Notification.permission==='granted') new Notification('Loomingo', {body:text, icon:'badge-streak.png'});
+    else alert(text);
+  }
+},30000);
+function renderCalendar(){
+  const now=new Date(), year=now.getFullYear(), month=now.getMonth();
+  $('calTitle').textContent='📅 '+now.toLocaleString('default',{month:'long'})+' '+year;
+  const first=new Date(year,month,1), days=new Date(year,month+1,0).getDate();
+  let html=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>'<div class="calHead">'+d+'</div>').join('');
+  for(let i=0;i<first.getDay();i++) html+='<div class="calDay empty"></div>';
+  for(let d=1;d<=days;d++){
+    const key=todayKey(new Date(year,month,d));
+    const done=activitySet.has(key);
+    html+='<div class="calDay '+(done?'doneDay':'')+(d===now.getDate()?' today':'')+'">'
+      +(done?'<img src="badge-streak.png" alt="">':'')+'<span>'+d+'</span></div>';
+  }
+  $('calendar').innerHTML=html;
+}
+function renderStreakBadges(){
+  const s=computeStreak(activitySet), mins=minutesToday(), goal=goalMinutes();
+  const badges=[
+    {img:'badge-streak.png',label:'3 day streak',earned:s>=3},
+    {img:'badge-streak.png',label:'7 day streak',earned:s>=7},
+    {img:'badge-rocket.png',label:'14 day streak',earned:s>=14},
+    {img:'badge-trophy.png',label:'30 day streak',earned:s>=30},
+    {img:'badge-star.png',label:'Goal met today',earned:mins>=goal},
+    {img:'badge-party.png',label:'60 minutes today',earned:mins>=60},
+    {img:'badge-globe.png',label:'Showed up today',earned:activitySet.has(todayKey())}
+  ];
+  $('streakBadges').innerHTML=badges.map(b=>
+    '<figure class="'+(b.earned?'':'lockedBadge')+'"><img src="'+b.img+'" alt="">'
+    +'<figcaption>'+b.label+(b.earned?' ✓':'')+'</figcaption></figure>').join('');
+}
+function renderStreaks(){
+  const s=computeStreak(activitySet);
+  $('streakBigCount').textContent=s;
+  $('streakSub').textContent = activitySet.has(todayKey())
+    ? 'You showed up today — streak safe. Come back tomorrow to grow it!'
+    : 'Do one lesson today to start your streak!';
+  const saved=localStorage.getItem('loomingoReminder');
+  if(saved) $('reminderTime').value=saved;
+  renderCalendar(); renderGoal(); renderStreakBadges();
+}
+
+// ---------- Partner progress + messaging ----------
+function renderPartner(){
+  if(!partnerProfile){
+    $('partnerTitle').textContent='💌 Your partner';
+    $('partnerStats').innerHTML='<p>Not linked yet. Share your code on the home page, then enter their code to link.</p>';
+    $('partnerLevels').innerHTML=''; $('chatBox').innerHTML='';
+    return;
+  }
+  const pLang=partnerProfile.language||'Polish';
+  const doneLevels=new Set(partnerProgress.map(r=>r.level));
+  const pStreak=computeStreak(partnerActivitySet);
+  $('partnerTitle').textContent='💌 '+partnerProfile.name;
+  $('partnerStats').innerHTML=
+    '<div class="infoRow"><span>Learning</span><strong>'+(LANGS[pLang]?LANGS[pLang].flag:'')+' '+pLang+'</strong></div>'
+    +'<div class="infoRow"><span>Levels finished</span><strong>'+doneLevels.size+' / 12</strong></div>'
+    +'<div class="infoRow"><span>Day streak</span><strong>🔥 '+pStreak+'</strong></div>'
+    +'<div class="infoRow"><span>Stories read</span><strong>'+(partnerProfile.stories_read||0)+'</strong></div>'
+    +'<div class="infoRow"><span>Books opened</span><strong>'+(partnerProfile.books_read||0)+'</strong></div>'
+    +'<div class="infoRow"><span>Challenges won</span><strong>'+(partnerProfile.challenges_won||0)+'</strong></div>'
+    +'<div class="infoRow"><span>Daily goal</span><strong>'+(partnerProfile.daily_goal||15)+' min</strong></div>';
+  $('partnerLevels').innerHTML='<div class="partnerLevelGrid">'
+    +LEVEL_THEMES.map((t,i)=>'<div class="pNode '+(doneLevels.has(i)?'done':'')+'" title="Level '+(i+1)+' · '+t+'">'
+      +(doneLevels.has(i)?'⭐':LEVEL_ICONS[i])+'</div>').join('')+'</div>'
+    +'<p style="margin-top:10px">'+partnerProfile.name+' finished '+doneLevels.size+' of 12 '+pLang+' levels.</p>';
+}
+async function loadMessages(){
+  if(!partnerProfile) return;
+  const { data, error } = await sb.from('messages').select('*')
+    .or('and(sender_id.eq.'+me.id+',receiver_id.eq.'+partnerProfile.id+'),and(sender_id.eq.'+partnerProfile.id+',receiver_id.eq.'+me.id+')')
+    .order('created_at',{ascending:true}).limit(200);
+  if(error){ $('chatMsg').textContent='Messages not loading — did you run the messages SQL?'; return; }
+  const box=$('chatBox');
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  box.innerHTML=(data||[]).map(m=>
+    '<div class="bubble '+(m.sender_id===me.id?'mine':'theirs')+'">'+esc(m.body)
+    +'<small>'+new Date(m.created_at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'</small></div>').join('')
+    || '<p style="text-align:center">No messages yet. Say hi! 💙</p>';
+  if(nearBottom) box.scrollTop=box.scrollHeight;
+}
+async function sendMessage(){
+  const body=$('chatInput').value.trim();
+  if(!body) return;
+  if(!partnerProfile) return $('chatMsg').textContent='Link with your partner first.';
+  $('chatInput').value='';
+  const { error } = await sb.from('messages').insert({ sender_id:me.id, receiver_id:partnerProfile.id, body });
+  if(error){ $('chatMsg').textContent='Could not send: '+error.message; return; }
+  $('chatMsg').textContent='';
+  loadMessages();
+  const box=$('chatBox'); setTimeout(()=>box.scrollTop=box.scrollHeight,300);
 }
 
 function buildLevels(lang){
@@ -116,6 +277,52 @@ async function login(){
 }
 async function logout(){ await sb.auth.signOut(); location.reload(); }
 
+function renderSettings(){
+  if(!profile) return;
+  $('setName').textContent=profile.name;
+  $('setEmail').textContent=me.email;
+  $('setCode').textContent=profile.code;
+  $('setLang').textContent=LANGS[curLang].flag+' '+curLang;
+  $('setPartner').textContent=partnerName ? '🔗 '+partnerName : 'Not linked';
+  $('setSince').textContent=me.created_at ? new Date(me.created_at).toLocaleDateString() : '—';
+  $('newName').value=profile.name;
+}
+async function saveName(){
+  const name=$('newName').value.trim();
+  if(!name) return $('nameMsg').textContent='Enter a name first.';
+  const { error } = await sb.from('profiles').update({ name }).eq('id',me.id);
+  if(error) return $('nameMsg').textContent=error.message;
+  profile.name=name;
+  $('who').textContent='👋 '+name+' ▾';
+  $('hello').textContent='Hello, '+name+'! '+LANGS[curLang].flag;
+  renderSettings();
+  $('nameMsg').textContent='✅ Name saved.';
+}
+async function changePassword(){
+  const pass=$('newPass').value;
+  if(pass.length<6) return $('passMsg').textContent='Password needs at least 6 characters.';
+  const { error } = await sb.auth.updateUser({ password:pass });
+  if(error) return $('passMsg').textContent=error.message;
+  $('newPass').value='';
+  $('passMsg').textContent='✅ Password changed. Use it next time you log in.';
+}
+async function unlinkPartner(){
+  if(!profile.partner_id) return $('unlinkMsg').textContent='You are not linked to anyone.';
+  await sb.from('profiles').update({ partner_id:null }).eq('id',me.id);
+  $('unlinkMsg').textContent='✅ Unlinked.';
+  showHome();
+}
+async function deleteAccount(){
+  if($('deleteConfirm').value.trim()!=='DELETE')
+    return $('deleteMsg').textContent='Type DELETE exactly to confirm.';
+  $('deleteMsg').textContent='Deleting your account...';
+  const { error } = await sb.rpc('delete_my_account');
+  if(error) return $('deleteMsg').textContent='Could not delete: '+error.message+' (did you run the SQL?)';
+  await sb.auth.signOut();
+  alert('Your Loomingo account has been deleted. 💙');
+  location.reload();
+}
+
 async function link(){
   const code=$('linkCode').value.trim().toUpperCase();
   if(!code) return $('linkMsg').textContent="Enter your partner's code first.";
@@ -127,11 +334,6 @@ async function link(){
 async function changeLanguage(lang){
   await sb.from('profiles').update({ language:lang }).eq('id',me.id);
   showHome();
-}
-function showTab(tab){
-  ['learn','stories','books','challenges','prizes','badges'].forEach(t=>{
-    $('tab-'+t).classList.toggle('hidden', t!==tab);
-  });
 }
 function hidePartnerCard(){
   $('partnerCard').classList.add('hidden');
@@ -156,8 +358,12 @@ function renderBadges(){
     {img:'badge-heart.png',label:'Partner linked',earned:!!profile.partner_id},
     {img:'badge-globe.png',label:'Explorer',earned:curLang!=='Polish'},
     {img:'badge-book.png',label:'Story reader',earned:(profile.stories_read||0)>=1},
+    {img:'badge-book.png',label:'Bookworm (3 stories)',earned:(profile.stories_read||0)>=3},
+    {img:'badge-rocket.png',label:'Reader (open a book)',earned:(profile.books_read||0)>=1},
     {img:'badge-gift.png',label:'Prize setter',earned:prizes>=1},
+    {img:'badge-gift.png',label:'Prize collector (3)',earned:prizes>=3},
     {img:'badge-party.png',label:'Challenge winner',earned:(profile.challenges_won||0)>=1},
+    {img:'badge-streak.png',label:'Challenge pro (5 wins)',earned:(profile.challenges_won||0)>=5},
     {img:'logo.png',label:'Loomingo fan',earned:true}
   ];
   $('badges').innerHTML=badges.map(b=>
@@ -169,12 +375,78 @@ function prizeRows(rows, emptyText){
   const withPrizes=rows.filter(r=>r.prize).sort((a,b)=>a.level-b.level);
   if(!withPrizes.length) return '<p>'+emptyText+'</p>';
   return withPrizes.map(r=>
-    '<div class="prizeRow"><span>🎁 '+(r.language||curLang)+' Level '+(r.level+1)+' prize</span><strong>'+r.prize+'</strong></div>').join('');
+    '<div class="prizeRow"><span>🎁 '+(r.language||curLang)+' Level '+(r.level+1)+' prize</span><strong>'+esc(r.prize)+'</strong></div>').join('');
+}
+
+// ---------- Editable prizes ----------
+let userPrizes = [];
+async function loadUserPrizes(){
+  const { data } = await sb.from('user_prizes').select('*')
+    .eq('user_id',me.id).order('created_at',{ascending:false});
+  userPrizes = data || [];
+  renderMyPrizes();
+}
+async function addCustomPrize(){
+  const title = prompt('🎁 Add your own prize:');
+  if(!title || !title.trim()) return;
+  const { error } = await sb.from('user_prizes').insert({ user_id:me.id, title:title.trim() });
+  if(error) return alert('Could not save: '+error.message);
+  confettiBurst(60);
+  loadUserPrizes();
+}
+function renderMyPrizes(){
+  const levelRows = Object.values(myProgress).filter(r=>r.prize).sort((a,b)=>a.level-b.level)
+    .map(r=>'<div class="prizeRow"><span>🎁 '+(r.language||curLang)+' Level '+(r.level+1)+'</span>'
+      +'<strong>'+esc(r.prize)+'</strong>'
+      +'<span class="prizeActions">'
+      +'<button onclick="editLevelPrize('+r.level+')" title="Edit">✏️</button>'
+      +'<button onclick="deleteLevelPrize('+r.level+')" title="Delete">🗑️</button>'
+      +'</span></div>').join('');
+  const wheelRows = userPrizes.map(p=>
+    '<div class="prizeRow '+(p.opened?'openedPrize':'')+'">'
+    +'<span>'+(p.opened?'📦 Opened':'🎁 Unopened')+'</span>'
+    +'<strong>'+esc(p.title)+'</strong>'
+    +'<span class="prizeActions">'
+    +'<button onclick="toggleOpened('+p.id+','+(!p.opened)+')" title="Mark opened/unopened">'+(p.opened?'↩️':'📦')+'</button>'
+    +'<button onclick="editUserPrize('+p.id+')" title="Edit">✏️</button>'
+    +'<button onclick="deleteUserPrize('+p.id+')" title="Delete">🗑️</button>'
+    +'</span></div>').join('');
+  $('prizeList').innerHTML = (wheelRows + levelRows)
+    || '<p>No prizes yet. Spin the wheel, tap ➕, or finish a level!</p>';
+}
+async function editUserPrize(id){
+  const p = userPrizes.find(x=>x.id===id);
+  const title = prompt('Edit your prize:', p.title);
+  if(!title || !title.trim()) return;
+  await sb.from('user_prizes').update({ title:title.trim() }).eq('id',id);
+  loadUserPrizes();
+}
+async function deleteUserPrize(id){
+  if(!confirm('Delete this prize?')) return;
+  await sb.from('user_prizes').delete().eq('id',id);
+  loadUserPrizes();
+}
+async function toggleOpened(id, opened){
+  await sb.from('user_prizes').update({ opened }).eq('id',id);
+  if(opened) confettiBurst(60);
+  loadUserPrizes();
+}
+async function editLevelPrize(level){
+  const current = (myProgress[level]||{}).prize || '';
+  const title = prompt('Edit your Level '+(level+1)+' prize:', current);
+  if(!title || !title.trim()) return;
+  await sb.from('progress').upsert({ user_id:me.id, level, language:curLang, prize:title.trim() });
+  showHome();
+}
+async function deleteLevelPrize(level){
+  if(!confirm('Delete this level prize?')) return;
+  await sb.from('progress').upsert({ user_id:me.id, level, language:curLang, prize:null });
+  showHome();
 }
 
 async function showHome(){
   $('auth').classList.add('hidden'); $('lesson').classList.add('hidden'); $('done').classList.add('hidden');
-  $('home').classList.remove('hidden');
+  $('home').classList.remove('hidden'); $('bottomNav').classList.remove('hidden');
   if(localStorage.getItem('loomingoPartnerCardHidden')) hidePartnerCard();
   const { data:p } = await sb.from('profiles').select('*').eq('id',me.id).single();
   profile=p;
@@ -183,18 +455,25 @@ async function showHome(){
   const pick=$('langPick');
   pick.innerHTML=Object.keys(LANGS).map(l=>'<option value="'+l+'">'+LANGS[l].flag+' '+l+'</option>').join('');
   pick.value=curLang;
-  // Progress is per language: only this language's completed levels unlock the roadmap
   const { data:rows } = await sb.from('progress').select('*').eq('user_id',me.id).eq('language',curLang);
   myProgress={}; (rows||[]).forEach(r=>myProgress[r.level]=r);
+  await sb.from('activity_days').upsert({ user_id:me.id, day:todayKey() }, { ignoreDuplicates:true });
+  const { data:act } = await sb.from('activity_days').select('day').eq('user_id',me.id);
+  activitySet=new Set((act||[]).map(r=>r.day));
+  $('streakCount').textContent=computeStreak(activitySet);
+  renderGoalMini();
   $('who').textContent='👋 '+p.name+' ▾';
   $('hello').textContent='Hello, '+p.name+'! '+LANGS[curLang].flag;
   $('myCode').textContent=p.code;
-  partnerProgress=[];
+  partnerProgress=[]; partnerName=null; partnerProfile=null; partnerActivitySet=new Set();
   if(p.partner_id){
     const { data:partner } = await sb.from('profiles').select('*').eq('id',p.partner_id).single();
+    partnerProfile=partner; partnerName=partner.name;
     const { data:pp } = await sb.from('progress').select('*').eq('user_id',p.partner_id).eq('language',partner.language||'Polish');
     partnerProgress=pp||[];
-    $('linkMsg').textContent='🔗 Linked with '+partner.name+' — they finished '+partnerProgress.length+' level(s) in '+(partner.language||'Polish')+'.';
+    const { data:pact } = await sb.from('activity_days').select('day').eq('user_id',p.partner_id);
+    partnerActivitySet=new Set((pact||[]).map(r=>r.day));
+    $('linkMsg').textContent='🔗 Linked with '+partner.name+' — they finished '+partnerProgress.length+' level(s) in '+(partner.language||'Polish')+'. Tap Partner below to see more + message them.';
   } else $('linkMsg').textContent='Not linked yet.';
   $('learnTitle').textContent=LANGS[curLang].flag+' Learn '+curLang+' — 12 levels';
   const box=$('levels'); box.innerHTML='';
@@ -207,7 +486,7 @@ async function showHome(){
     row.className='nodeRow '+(i%2===0?'left':'right');
     row.innerHTML='<div class="nodeLabel"><strong>Level '+(i+1)+' · '+lv.title.split('· ')[1]+'</strong>'
       +'<small>'+(myProgress[i]?'✓ Done in '+curLang:unlocked?'Tap the circle to start':'🔒 Finish the level before')
-      +(myProgress[i]&&myProgress[i].prize?' · 🎁 '+myProgress[i].prize:'')+'</small></div>'
+      +(myProgress[i]&&myProgress[i].prize?' · 🎁 '+esc(myProgress[i].prize):'')+'</small></div>'
       +'<div class="node '+(myProgress[i]?'done':unlocked?'':'locked')+(i===currentLevel?' current':'')+'">'
       +(myProgress[i]?'⭐':unlocked?lv.icon:'🔒')+'</div>'
       +'<div class="nodeSpacer"></div>';
@@ -218,78 +497,128 @@ async function showHome(){
   fin.innerHTML='<img src="badge-trophy.png" alt=""><p>🏁 Finish all 12 levels!</p>';
   road.appendChild(fin);
   box.appendChild(road);
-  $('prizeList').innerHTML=prizeRows(Object.values(myProgress),'No '+curLang+' prizes saved yet. Finish a level and set one!');
+  loadUserPrizes();
   $('partnerPrizeList').innerHTML=profile.partner_id
     ? prizeRows(partnerProgress,'Your partner has not saved any prizes yet.')
     : '<p>Link with your partner to see their prizes.</p>';
   renderBadges();
   renderStories(); renderBooks();
-  showTab('learn');
+  showPage('home');
 }
 
 // ---------- Stories & Books ----------
-function storyPages(seed){
-  const ph=LANGS[curLang].phrases, pages=[];
-  for(let pg=0;pg<3;pg++){
-    const items=[0,1,2].map(k=>ph[(seed+pg*3+k)%ph.length]);
-    pages.push({ left:items.map(x=>x[0]).join('. ')+'.', right:items.map(x=>x[2]).join('. ')+'.' });
+const TALE = {
+Polish:{place:["do parku","na rynek","do babci","nad rzekę"],food:["pierogi","zupę pomidorową","świeży chleb","ciasto"],
+ s:["{n} budzi się wcześnie rano i przeciąga się w łóżku.","Słońce świeci przez okno, więc {n} szybko wstaje.","Na śniadanie {n} je chleb i pije gorącą kawę.","Potem {n} wychodzi z domu i idzie {p}.","Po drodze {n} spotyka {f} i uśmiecha się szeroko.","Rozmawiają o szkole, pracy i planach na weekend.","W sklepie {n} kupuje {food} na obiad.","W domu {n} gotuje razem z {f} i śmieją się przy kuchni.","Siadają do stołu i jedzą powoli, bo jedzenie jest pyszne.","Po obiedzie grają w grę i słuchają muzyki.","Wieczorem {n} wraca do domu zmęczony, ale szczęśliwy.","Przed snem {n} czyta książkę i myśli o jutrze.","{n} mówi dobranoc i zasypia z uśmiechem.","Następnego dnia {n} pomaga {f} i czuje się dumny.","Dziękuję, mówi {f}, jesteś prawdziwym przyjacielem."]},
+Spanish:{place:["al parque","al mercado","a casa de la abuela","al río"],food:["paella","sopa de tomate","pan fresco","pastel"],
+ s:["{n} se despierta temprano y se estira en la cama.","El sol brilla por la ventana, así que {n} se levanta rápido.","Para desayunar, {n} come pan y bebe café caliente.","Después {n} sale de casa y va {p}.","En el camino, {n} se encuentra con {f} y sonríe.","Hablan de la escuela, el trabajo y el fin de semana.","En la tienda, {n} compra {food} para la comida.","En casa, {n} cocina con {f} y se ríen en la cocina.","Se sientan a la mesa y comen despacio porque la comida está deliciosa.","Después de comer, juegan un juego y escuchan música.","Por la noche, {n} vuelve a casa cansado pero feliz.","Antes de dormir, {n} lee un libro y piensa en mañana.","{n} dice buenas noches y se duerme sonriendo.","Al día siguiente, {n} ayuda a {f} y se siente orgulloso.","Gracias, dice {f}, eres un verdadero amigo."]},
+French:{place:["au parc","au marché","chez grand-mère","à la rivière"],food:["des crêpes","une soupe de tomates","du pain frais","un gâteau"],
+ s:["{n} se réveille tôt le matin et s'étire dans son lit.","Le soleil brille par la fenêtre, alors {n} se lève vite.","Au petit déjeuner, {n} mange du pain et boit un café chaud.","Ensuite, {n} sort de la maison et va {p}.","En chemin, {n} rencontre {f} et sourit largement.","Ils parlent de l'école, du travail et du week-end.","Au magasin, {n} achète {food} pour le déjeuner.","À la maison, {n} cuisine avec {f} et ils rient dans la cuisine.","Ils s'assoient à table et mangent lentement parce que c'est délicieux.","Après le repas, ils jouent à un jeu et écoutent de la musique.","Le soir, {n} rentre fatigué mais heureux.","Avant de dormir, {n} lit un livre et pense à demain.","{n} dit bonne nuit et s'endort en souriant.","Le lendemain, {n} aide {f} et se sent fier.","Merci, dit {f}, tu es un vrai ami."]},
+German:{place:["in den Park","auf den Markt","zu Oma","an den Fluss"],food:["Bratwurst","Tomatensuppe","frisches Brot","Kuchen"],
+ s:["{n} wacht früh am Morgen auf und streckt sich im Bett.","Die Sonne scheint durchs Fenster, also steht {n} schnell auf.","Zum Frühstück isst {n} Brot und trinkt heißen Kaffee.","Dann verlässt {n} das Haus und geht {p}.","Unterwegs trifft {n} {f} und lächelt breit.","Sie sprechen über Schule, Arbeit und das Wochenende.","Im Laden kauft {n} {food} für das Mittagessen.","Zu Hause kocht {n} mit {f} und sie lachen in der Küche.","Sie setzen sich an den Tisch und essen langsam, weil es lecker ist.","Nach dem Essen spielen sie ein Spiel und hören Musik.","Am Abend kommt {n} müde, aber glücklich nach Hause.","Vor dem Schlafen liest {n} ein Buch und denkt an morgen.","{n} sagt gute Nacht und schläft lächelnd ein.","Am nächsten Tag hilft {n} {f} und fühlt sich stolz.","Danke, sagt {f}, du bist ein echter Freund."]},
+Italian:{place:["al parco","al mercato","dalla nonna","al fiume"],food:["la pasta","la zuppa di pomodoro","il pane fresco","una torta"],
+ s:["{n} si sveglia presto la mattina e si stiracchia a letto.","Il sole brilla dalla finestra, così {n} si alza in fretta.","A colazione {n} mangia pane e beve caffè caldo.","Poi {n} esce di casa e va {p}.","Per strada {n} incontra {f} e sorride.","Parlano della scuola, del lavoro e del fine settimana.","Al negozio {n} compra {food} per il pranzo.","A casa {n} cucina con {f} e ridono in cucina.","Si siedono a tavola e mangiano piano perché è delizioso.","Dopo pranzo giocano a un gioco e ascoltano musica.","La sera {n} torna a casa stanco ma felice.","Prima di dormire {n} legge un libro e pensa a domani.","{n} dice buona notte e si addormenta sorridendo.","Il giorno dopo {n} aiuta {f} e si sente orgoglioso.","Grazie, dice {f}, sei un vero amico."]},
+Portuguese:{place:["ao parque","ao mercado","à casa da avó","ao rio"],food:["bacalhau","sopa de tomate","pão fresco","bolo"],
+ s:["{n} acorda cedo de manhã e se espreguiça na cama.","O sol brilha pela janela, então {n} se levanta rápido.","No café da manhã, {n} come pão e bebe café quente.","Depois {n} sai de casa e vai {p}.","No caminho, {n} encontra {f} e sorri.","Eles conversam sobre a escola, o trabalho e o fim de semana.","Na loja, {n} compra {food} para o almoço.","Em casa, {n} cozinha com {f} e eles riem na cozinha.","Sentam-se à mesa e comem devagar porque está delicioso.","Depois do almoço, jogam um jogo e ouvem música.","À noite, {n} volta para casa cansado, mas feliz.","Antes de dormir, {n} lê um livro e pensa no amanhã.","{n} diz boa noite e adormece sorrindo.","No dia seguinte, {n} ajuda {f} e se sente orgulhoso.","Obrigado, diz {f}, você é um verdadeiro amigo."]},
+Dutch:{place:["naar het park","naar de markt","naar oma","naar de rivier"],food:["pannenkoeken","tomatensoep","vers brood","taart"],
+ s:["{n} wordt vroeg wakker en rekt zich uit in bed.","De zon schijnt door het raam, dus {n} staat snel op.","Bij het ontbijt eet {n} brood en drinkt hete koffie.","Daarna verlaat {n} het huis en gaat {p}.","Onderweg ontmoet {n} {f} en glimlacht breed.","Ze praten over school, werk en het weekend.","In de winkel koopt {n} {food} voor de lunch.","Thuis kookt {n} met {f} en ze lachen in de keuken.","Ze gaan aan tafel zitten en eten langzaam omdat het lekker is.","Na het eten spelen ze een spel en luisteren naar muziek.","'s Avonds komt {n} moe maar gelukkig thuis.","Voor het slapen leest {n} een boek en denkt aan morgen.","{n} zegt welterusten en valt glimlachend in slaap.","De volgende dag helpt {n} {f} en voelt zich trots.","Bedankt, zegt {f}, je bent een echte vriend."]},
+Swedish:{place:["till parken","till marknaden","till mormor","till floden"],food:["köttbullar","tomatsoppa","färskt bröd","tårta"],
+ s:["{n} vaknar tidigt på morgonen och sträcker sig i sängen.","Solen skiner genom fönstret, så {n} stiger upp snabbt.","Till frukost äter {n} bröd och dricker varmt kaffe.","Sedan lämnar {n} huset och går {p}.","På vägen möter {n} {f} och ler stort.","De pratar om skolan, jobbet och helgen.","I affären köper {n} {food} till lunch.","Hemma lagar {n} mat med {f} och de skrattar i köket.","De sätter sig vid bordet och äter långsamt för att det är gott.","Efter maten spelar de ett spel och lyssnar på musik.","På kvällen kommer {n} hem trött men glad.","Innan {n} somnar läser hen en bok och tänker på imorgon.","{n} säger god natt och somnar leende.","Nästa dag hjälper {n} {f} och känner sig stolt.","Tack, säger {f}, du är en riktig vän."]},
+Japanese:{place:["公園へ","市場へ","おばあちゃんの家へ","川へ"],food:["寿司","トマトスープ","焼きたてのパン","ケーキ"],
+ s:["{n}は朝早く目を覚まして、ベッドで伸びをします。","窓から太陽が光っているので、{n}はすぐ起きます。","朝ごはんに{n}はパンを食べて、熱いコーヒーを飲みます。","それから{n}は家を出て、{p}行きます。","途中で{n}は{f}に会って、にっこり笑います。","二人は学校や仕事や週末のことを話します。","お店で{n}は昼ごはんのために{food}を買います。","家で{n}は{f}と料理をして、台所で笑います。","テーブルに座って、美味しいのでゆっくり食べます。","食事の後、二人はゲームをして音楽を聞きます。","夜、{n}は疲れていますが、幸せな気持ちで帰ります。","寝る前に{n}は本を読んで、明日のことを考えます。","{n}はおやすみと言って、笑顔で眠ります。","次の日、{n}は{f}を手伝って、誇らしく感じます。","ありがとう、と{f}は言います。本当の友達だね。"]},
+Korean:{place:["공원에","시장에","할머니 집에","강에"],food:["비빔밥","토마토 수프","신선한 빵","케이크"],
+ s:["{n}는 아침 일찍 일어나 침대에서 기지개를 켭니다.","창문으로 햇빛이 들어와서 {n}는 빨리 일어납니다.","아침으로 {n}는 빵을 먹고 뜨거운 커피를 마십니다.","그다음 {n}는 집을 나가 {p} 갑니다.","가는 길에 {n}는 {f}를 만나 환하게 웃습니다.","둘은 학교와 일과 주말에 대해 이야기합니다.","가게에서 {n}는 점심을 위해 {food}를 삽니다.","집에서 {n}는 {f}와 요리하며 부엌에서 웃습니다.","식탁에 앉아 맛있어서 천천히 먹습니다.","식사 후 둘은 게임을 하고 음악을 듣습니다.","저녁에 {n}는 피곤하지만 행복하게 집에 돌아옵니다.","자기 전에 {n}는 책을 읽고 내일을 생각합니다.","{n}는 잘 자라고 말하고 웃으며 잠듭니다.","다음 날 {n}는 {f}를 도와주고 자랑스럽게 느낍니다.","고마워, {f}가 말합니다. 넌 진짜 친구야."]},
+Mandarin:{place:["公园","市场","奶奶家","河边"],food:["饺子","番茄汤","新鲜面包","蛋糕"],
+ s:["{n}早上很早醒来，在床上伸懒腰。","阳光从窗户照进来，所以{n}很快起床。","早餐时，{n}吃面包，喝热咖啡。","然后{n}离开家，去{p}。","路上，{n}遇见了{f}，开心地笑了。","他们聊学校、工作和周末的计划。","在商店里，{n}买了{food}当午餐。","在家，{n}和{f}一起做饭，在厨房里笑。","他们坐在桌边慢慢吃，因为饭菜很好吃。","午饭后，他们玩游戏，听音乐。","晚上，{n}累了，但很开心地回到家。","睡觉前，{n}看书，想着明天。","{n}说晚安，笑着睡着了。","第二天，{n}帮助{f}，感到很自豪。","谢谢你，{f}说，你是真正的朋友。"]},
+Arabic:{place:["إلى الحديقة","إلى السوق","إلى بيت الجدة","إلى النهر"],food:["الفلافل","حساء الطماطم","الخبز الطازج","الكعكة"],
+ s:["يستيقظ {n} مبكرًا في الصباح ويتمدد في السرير.","تشرق الشمس من النافذة، فينهض {n} بسرعة.","في الفطور يأكل {n} الخبز ويشرب قهوة ساخنة.","ثم يغادر {n} البيت ويذهب {p}.","في الطريق يقابل {n} {f} ويبتسم بسعادة.","يتحدثان عن المدرسة والعمل وعطلة نهاية الأسبوع.","في المتجر يشتري {n} {food} للغداء.","في البيت يطبخ {n} مع {f} ويضحكان في المطبخ.","يجلسان إلى الطاولة ويأكلان ببطء لأن الطعام لذيذ.","بعد الغداء يلعبان لعبة ويستمعان إلى الموسيقى.","في المساء يعود {n} إلى البيت متعبًا لكنه سعيد.","قبل النوم يقرأ {n} كتابًا ويفكر في الغد.","يقول {n} تصبح على خير وينام مبتسمًا.","في اليوم التالي يساعد {n} {f} ويشعر بالفخر.","شكرًا، يقول {f}، أنت صديق حقيقي."]}
+};
+const TALE_EN = {place:["to the park","to the market","to grandma's house","to the river"],food:["dumplings","tomato soup","fresh bread","cake"],
+ s:["{n} wakes up early in the morning and stretches in bed.","Sunlight shines through the window, so {n} gets up quickly.","For breakfast, {n} eats bread and drinks hot coffee.","Then {n} leaves the house and goes {p}.","On the way, {n} meets {f} and smiles widely.","They talk about school, work, and plans for the weekend.","At the store, {n} buys {food} for lunch.","At home, {n} cooks together with {f}, and they laugh in the kitchen.","They sit at the table and eat slowly because the food is delicious.","After lunch, they play a game and listen to music.","In the evening, {n} comes home tired but happy.","Before bed, {n} reads a book and thinks about tomorrow.","{n} says good night and falls asleep smiling.","The next day, {n} helps {f} and feels proud.","Thank you, says {f}, you are a true friend."]};
+
+const HEROES=[["Mia","Leo"],["Kuba","Zosia"],["Emma","Noah"],["Lena","Omar"],["Sofia","Mateo"],["Ava","Eli"]];
+function fillTale(tpl, hero, friend, place, food){
+  return tpl.replaceAll("{n}",hero).replaceAll("{f}",friend).replaceAll("{p}",place).replaceAll("{food}",food);
+}
+function talePages(seed, pageCount, perPage){
+  const tale=TALE[curLang]||TALE.Polish;
+  const [hero,friend]=HEROES[seed%HEROES.length];
+  const place=tale.place[seed%tale.place.length], food=tale.food[seed%tale.food.length];
+  const ePlace=TALE_EN.place[seed%TALE_EN.place.length], eFood=TALE_EN.food[seed%TALE_EN.food.length];
+  const pages=[];
+  for(let pg=0;pg<pageCount;pg++){
+    const idx=[]; for(let k=0;k<perPage;k++) idx.push((seed+pg*perPage+k)%tale.s.length);
+    pages.push({
+      left: idx.map(i=>fillTale(tale.s[i],hero,friend,place,food)).join(" "),
+      right: idx.map(i=>fillTale(TALE_EN.s[i],hero,friend,ePlace,eFood)).join(" ")
+    });
   }
   return pages;
 }
-const STORY_TITLES=["The Little Trip","A Day at Home","The Market Morning"];
+const STORY_TITLES=["A Sunny Morning","Trip to the Market","Dinner with a Friend","The Little Helper","A Day by the River","Grandma's Kitchen"];
+const BOOK_TITLES=["The Long Journey Home","Adventures in the City","The Summer of Mia and Leo","A Week of Small Wins"];
 function renderStories(){
   $('storyList').innerHTML=STORY_TITLES.map((t,i)=>
     '<div class="level" onclick="openStory('+i+')"><div><strong>📖 '+t+'</strong><br><small style="color:#94a3b8">3 pages · '+LANGS[curLang].flag+' '+curLang+' / English</small></div><span class="badge">Read</span></div>').join('');
-  $('storyReader').classList.add('hidden');
+}
+function renderBooks(){
+  $('bookList').innerHTML=BOOK_TITLES.map((t,i)=>
+    '<div class="level" onclick="openBook('+i+')"><div><strong>📕 '+t+'</strong><br><small style="color:#94a3b8">8 chapters · '+LANGS[curLang].flag+' '+curLang+' / English</small></div><span class="badge">Read</span></div>').join('');
 }
 async function openStory(i){
-  curStory=i; storyPg=0;
-  $('storyReader').classList.remove('hidden');
-  drawStory();
+  readerFrom='stories'; readerLabel='Page';
+  readerPages=talePages(i,3,3); readerIdx=0;
+  $('readerTitle').textContent='📖 '+STORY_TITLES[i];
+  showPage('reader'); drawReader();
   const n=(profile.stories_read||0)+1;
   profile.stories_read=n;
   await sb.from('profiles').update({ stories_read:n }).eq('id',me.id);
   renderBadges();
 }
-function drawStory(){
-  const pages=storyPages(curStory*7);
-  $('storyTitle').textContent='📖 '+STORY_TITLES[curStory];
-  $('storyLangLabel').textContent=LANGS[curLang].flag+' '+curLang;
-  $('storyLeft').textContent=pages[storyPg].left;
-  $('storyRight').textContent=pages[storyPg].right;
-  $('storyPageNum').textContent='Page '+(storyPg+1)+' of 3';
+async function openBook(i){
+  readerFrom='books'; readerLabel='Chapter';
+  readerPages=talePages(i+2,8,3); readerIdx=0;
+  $('readerTitle').textContent='📕 '+BOOK_TITLES[i];
+  showPage('reader'); drawReader();
+  const n=(profile.books_read||0)+1;
+  profile.books_read=n;
+  await sb.from('profiles').update({ books_read:n }).eq('id',me.id);
+  renderBadges();
 }
-function storyPage(dir){ storyPg=Math.min(2,Math.max(0,storyPg+dir)); drawStory(); }
-
-const BOOK_TITLES=["The Long Journey Home","Adventures in the City"];
-function bookChapters(seed){
-  const ph=LANGS[curLang].phrases, chapters=[];
-  for(let c=0;c<8;c++){
-    const items=[0,1,2,3].map(k=>ph[(seed+c*4+k)%ph.length]);
-    chapters.push({ left:items.map(x=>x[0]).join('. ')+'.', right:items.map(x=>x[2]).join('. ')+'.' });
-  }
-  return chapters;
+function drawReader(){
+  const pg=readerPages[readerIdx];
+  $('readerLangLabel').textContent=LANGS[curLang].flag+' '+curLang;
+  $('readerLeft').textContent=pg.left;
+  $('readerRight').textContent=pg.right;
+  $('readerNumL').textContent=(readerIdx*2+1);
+  $('readerNumR').textContent=(readerIdx*2+2);
+  $('readerHint').textContent=readerLabel+' '+(readerIdx+1)+' of '+readerPages.length
+    +' · Tap the right page to flip forward · left page to flip back';
 }
-function renderBooks(){
-  $('bookList').innerHTML=BOOK_TITLES.map((t,i)=>
-    '<div class="level" onclick="openBook('+i+')"><div><strong>📕 '+t+'</strong><br><small style="color:#94a3b8">8 chapters · '+LANGS[curLang].flag+' '+curLang+' / English</small></div><span class="badge">Read</span></div>').join('');
-  $('bookReader').classList.add('hidden');
+function readerTurn(dir){
+  const next=readerIdx+dir;
+  if(next<0 || next>=readerPages.length) return;
+  const wrap=document.querySelector('.bookWrap');
+  const leaf=document.createElement('div');
+  leaf.className='flipLeaf '+(dir>0?'next':'prev');
+  const front=document.createElement('div');
+  front.className='flipFace';
+  front.textContent = dir>0 ? readerPages[readerIdx].right : readerPages[readerIdx].left;
+  const back=document.createElement('div');
+  back.className='flipFace flipBack';
+  back.textContent = dir>0 ? readerPages[next].left : readerPages[next].right;
+  leaf.appendChild(front); leaf.appendChild(back);
+  wrap.appendChild(leaf);
+  setTimeout(()=>{ readerIdx=next; drawReader(); }, 460);
+  setTimeout(()=>leaf.remove(), 920);
 }
-function openBook(i){ curBook=i; bookPg=0; $('bookReader').classList.remove('hidden'); drawBook(); }
-function drawBook(){
-  const chapters=bookChapters(curBook*11+3);
-  $('bookTitle').textContent='📕 '+BOOK_TITLES[curBook];
-  $('bookLangLabel').textContent=LANGS[curLang].flag+' '+curLang;
-  $('bookLeft').textContent=chapters[bookPg].left;
-  $('bookRight').textContent=chapters[bookPg].right;
-  $('bookPageNum').textContent='Chapter '+(bookPg+1)+' of 8';
-}
-function bookPage(dir){ bookPg=Math.min(7,Math.max(0,bookPg+dir)); drawBook(); }
+function closeReader(){ showPage(readerFrom); }
 
 // ---------- Challenges ----------
 function startChallenge(diff){
   chDiff=diff;
-  const cfg={easy:{n:10,t:90},medium:{n:15,t:90},hard:{n:20,t:60}}[diff];
+  const cfg={easy:{n:10,t:90},medium:{n:15,t:90},hard:{n:20,t:60},
+             speed:{n:10,t:30},reverse:{n:12,t:90},marathon:{n:30,t:180}}[diff];
   chQs=shuffle([...LANGS[curLang].phrases]).slice(0,cfg.n);
   chIdx=0; chScore=0; chTime=cfg.t;
   $('challengeBox').classList.remove('hidden');
@@ -303,15 +632,19 @@ function startChallenge(diff){
 function askChallenge(){
   if(chIdx>=chQs.length) return endChallenge();
   const [phrase,pron,en]=chQs[chIdx];
+  const reverse = chDiff==='reverse';
   $('chProg').style.width=(chIdx/chQs.length*100)+'%';
   $('chTimer').textContent=chTime; $('chScore').textContent=chScore+'/'+chQs.length;
-  $('chPhrase').textContent=phrase; $('chPron').textContent='sounds like: '+pron;
+  $('chPhrase').textContent = reverse ? en : phrase;
+  $('chPron').textContent = reverse ? 'How do you say this?' : 'sounds like: '+pron;
   $('chMsg').textContent='';
-  const wrong=shuffle(LANGS[curLang].phrases.map(x=>x[2]).filter(x=>x!==en)).slice(0,3);
+  const answer = reverse ? phrase : en;
+  const pool = LANGS[curLang].phrases.map(x=>reverse?x[0]:x[2]).filter(x=>x!==answer);
+  const wrong=shuffle([...new Set(pool)]).slice(0,3);
   const box=$('chChoices'); box.innerHTML='';
-  shuffle([en,...wrong]).forEach(o=>{
+  shuffle([answer,...wrong]).forEach(o=>{
     const b=document.createElement('button'); b.className='choice'; b.textContent=o;
-    b.onclick=()=>{ if(o===en) chScore++; chIdx++; askChallenge(); };
+    b.onclick=()=>{ if(o===answer) chScore++; chIdx++; askChallenge(); };
     box.appendChild(b);
   });
 }
@@ -329,7 +662,7 @@ async function endChallenge(){
   }
 }
 
-// ---------- Lessons: straight into answering ----------
+// ---------- Lessons ----------
 function startLevel(i){
   curLevel=i; part=1; curQ=0; score=0;
   xp=0; streak=0; $('xpCount').textContent=0; $('streakLabel').textContent='';
@@ -405,7 +738,58 @@ async function savePrize(){
   const prize=$('prizeInput').value.trim();
   if(!prize) return $('prizeMsg').textContent='Type a prize first.';
   await sb.from('progress').upsert({ user_id:me.id, level:curLevel, language:curLang, prize });
-  $('prizeMsg').textContent='🎁 Prize saved: '+prize+' — see it anytime in the Prizes tab.';
+  $('prizeMsg').textContent='🎁 Prize saved: '+prize+' — see it anytime in the Prizes page.';
+}
+
+// ---------- Prize wheel ----------
+const PRIZE_IDEAS = [
+  "🍿 Movie night","🍕 Pizza date","🧺 Picnic","🎮 Game night",
+  "🍦 Ice cream run","🌅 Sunset walk","🍳 Breakfast in bed","🎲 Board games",
+  "💃 Dance party","🍰 Dessert date","🛋️ Cozy blanket fort","🎁 Surprise gift"
+];
+const WHEEL_COLORS = ["#ec4899","#f59e0b","#0ea5e9","#22c55e","#8b5cf6","#ef4444"];
+let wheelRotation = 0, lastPrize = null, wheelBuilt = false;
+function buildWheel(){
+  if(wheelBuilt) return; wheelBuilt = true;
+  const wheel = $('prizeWheel');
+  const seg = 360 / PRIZE_IDEAS.length;
+  wheel.style.background = 'conic-gradient(' + PRIZE_IDEAS.map((_,i)=>
+    WHEEL_COLORS[i % WHEEL_COLORS.length] + ' ' + (i*seg) + 'deg ' + ((i+1)*seg) + 'deg').join(',') + ')';
+  PRIZE_IDEAS.forEach((idea,i)=>{
+    const label = document.createElement('div');
+    label.className = 'wheelLabel';
+    label.textContent = idea;
+    label.style.transform = 'rotate(' + (i*seg + seg/2 - 90) + 'deg) translate(18px,-50%)';
+    wheel.appendChild(label);
+  });
+  const dream = localStorage.getItem('loomingoDreamPrize');
+  if(dream) $('dreamPrize').textContent = '💭 Your dream prize: ' + dream;
+}
+function spinWheel(){
+  buildWheel();
+  const seg = 360 / PRIZE_IDEAS.length;
+  const pick = Math.floor(Math.random() * PRIZE_IDEAS.length);
+  lastPrize = PRIZE_IDEAS[pick];
+  wheelRotation += 360*5 + ((360 - (pick*seg + seg/2)) - (wheelRotation % 360) + 360) % 360;
+  $('prizeWheel').style.transform = 'rotate(' + wheelRotation + 'deg)';
+  $('wheelResult').textContent = 'Spinning... 🎡';
+  $('saveDreamBtn').classList.add('hidden');
+  setTimeout(async ()=>{
+    $('wheelResult').textContent = '🎉 You landed on: ' + lastPrize;
+    confettiBurst(140);
+    $('popupPrize').textContent = lastPrize;
+    $('prizePopup').classList.remove('hidden');
+    const { error } = await sb.from('user_prizes').insert({ user_id:me.id, title:lastPrize });
+    if(error) $('popupPrize').textContent = lastPrize + ' (not saved: '+error.message+')';
+    loadUserPrizes();
+  }, 4300);
+}
+function closePrizePopup(){ $('prizePopup').classList.add('hidden'); }
+function saveDreamPrize(){
+  if(!lastPrize) return;
+  localStorage.setItem('loomingoDreamPrize', lastPrize);
+  $('dreamPrize').textContent = '💭 Your dream prize: ' + lastPrize + ' — finish a level and make it real!';
+  confettiBurst(50);
 }
 
 (async()=>{

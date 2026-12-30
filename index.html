@@ -14,11 +14,7 @@
   <div class="userMenuWrap">
     <button id="who" class="whoBtn" onclick="toggleUserMenu(event)"></button>
     <div id="userMenu" class="userMenu hidden">
-      <button onclick="toggleSettings(event)">⚙️ Settings ▸</button>
-      <div id="settingsMenu" class="settingsMenu hidden">
-        <button onclick="setTheme('light')">☀️ Light mode</button>
-        <button onclick="setTheme('dark')">🌙 Dark mode</button>
-      </div>
+      <button onclick="showPage('settings')">⚙️ Settings</button>
       <button onclick="logout()">🚪 Log out</button>
     </div>
   </div>
@@ -37,75 +33,138 @@
   </div>
 
   <div id="home" class="hidden">
-    <div class="card" id="partnerCard">
-      <button class="closeX" onclick="hidePartnerCard()">✕</button>
-      <h2 id="hello"></h2>
-      <p>Your partner code — share it so your partner can link and watch your progress:</p>
-      <div class="code" id="myCode"></div>
-      <input id="linkCode" placeholder="Enter your partner's code to link">
-      <button onclick="link()">Link Partner</button>
-      <p id="linkMsg"></p>
+    <div id="page-home">
+      <div class="card" id="partnerCard">
+        <button class="closeX" onclick="hidePartnerCard()">✕</button>
+        <h2 id="hello"></h2>
+        <p>Your partner code — share it so your partner can link and watch your progress:</p>
+        <div class="code" id="myCode"></div>
+        <input id="linkCode" placeholder="Enter your partner's code to link">
+        <button onclick="link()">Link Partner</button>
+        <p id="linkMsg"></p>
+      </div>
+      <div class="card">
+        <p>I want to learn:</p>
+        <select id="langPick" onchange="changeLanguage(this.value)"></select>
+      </div>
+      <button id="partnerSideBtn" class="sideBtn hidden" onclick="showPartnerCard()">🔗 Partner code</button>
+
+      <div class="dashLayout">
+        <section class="card dashMain"><h2 id="learnTitle"></h2><div id="levels"></div></section>
+        <aside class="dashSide">
+          <button class="streakCard" onclick="showPage('streaks')">
+            <img src="badge-streak.png" alt="">
+            <span id="streakCount">0</span>
+            <small>day streak 🔥<br><span id="goalMini"></span></small>
+          </button>
+          <button class="funBtn prizesBtn" onclick="showPage('prizes')"><img src="badge-gift.png" alt=""><span>🎁 Prizes</span><small>Spin the wheel</small></button>
+          <button class="funBtn badgesBtn" onclick="showPage('badges')"><img src="badge-trophy.png" alt=""><span>🏅 Badges</span><small>Show off your wins</small></button>
+          <button class="funBtn settingsBtn" onclick="showPage('settings')"><img src="logo.png" alt=""><span>⚙️ Settings</span><small>Theme & account</small></button>
+        </aside>
+      </div>
     </div>
-    <div class="card">
-      <p>I want to learn:</p>
-      <select id="langPick" onchange="changeLanguage(this.value)"></select>
-    </div>
-    <button id="partnerSideBtn" class="sideBtn hidden" onclick="showPartnerCard()">🔗 Partner code</button>
 
-    <nav class="tabs">
-      <button onclick="showTab('learn')">📚 Learn</button>
-      <button onclick="showTab('stories')">📖 Stories</button>
-      <button onclick="showTab('books')">📕 Books</button>
-      <button onclick="showTab('challenges')">⚔️ Challenges</button>
-      <button onclick="showTab('prizes')">🎁 Prizes</button>
-      <button onclick="showTab('badges')">🏅 Badges</button>
-    </nav>
+    <section id="page-partner" class="card hidden">
+      <button class="backBtn" onclick="showPage('home')">← Back</button>
+      <h2 id="partnerTitle">💌 Your partner</h2>
+      <div id="partnerStats"></div>
+      <h3 style="margin-top:20px">Their levels</h3>
+      <div id="partnerLevels"></div>
+      <h3 style="margin-top:24px">💬 Messages</h3>
+      <div id="chatBox" class="chatBox"></div>
+      <div class="chatRow">
+        <input id="chatInput" placeholder="Send a message..." onkeydown="if(event.key==='Enter')sendMessage()">
+        <button onclick="sendMessage()">Send</button>
+      </div>
+      <p id="chatMsg"></p>
+    </section>
 
-    <section id="tab-learn" class="card"><h2 id="learnTitle"></h2><div id="levels"></div></section>
+    <section id="page-streaks" class="card hidden">
+      <button class="backBtn" onclick="showPage('home')">← Back</button>
+      <div class="streakHero">
+        <img src="badge-streak.png" alt="">
+        <div>
+          <div class="streakBig"><span id="streakBigCount">0</span> day streak!</div>
+          <p id="streakSub"></p>
+        </div>
+      </div>
+      <h3 id="calTitle"></h3>
+      <div id="calendar" class="calendar"></div>
+      <h3 style="margin-top:26px">⏱️ Daily goal challenge</h3>
+      <p id="goalToday"></p>
+      <div class="bar"><div id="goalProg"></div></div>
+      <div class="row">
+        <button class="ghost goalBtn" onclick="setGoal(10)">10 min</button>
+        <button class="ghost goalBtn" onclick="setGoal(15)">15 min</button>
+        <button class="ghost goalBtn" onclick="setGoal(20)">20 min</button>
+        <button class="ghost goalBtn" onclick="setGoal(30)">30 min</button>
+        <button class="ghost goalBtn" onclick="setGoal(60)">60 min</button>
+      </div>
+      <div class="chatRow" style="margin-top:10px">
+        <input id="customGoal" type="number" min="1" max="600" placeholder="Custom minutes, e.g. 45">
+        <button onclick="setGoal(parseInt(document.getElementById('customGoal').value))">Set custom</button>
+      </div>
+      <h3 style="margin-top:26px">⏰ Daily reminder</h3>
+      <p>Pick a time and Loomingo will remind you to keep your streak alive. (Works while the app is open in a browser tab.)</p>
+      <div class="chatRow">
+        <input id="reminderTime" type="time" value="19:00">
+        <button onclick="saveReminder()">Save reminder</button>
+      </div>
+      <p id="reminderMsg"></p>
+      <h3 style="margin-top:26px">🏅 Streak badges</h3>
+      <div id="streakBadges" class="badges"></div>
+    </section>
 
-    <section id="tab-stories" class="card hidden">
+    <section id="page-stories" class="card hidden">
+      <button class="backBtn" onclick="showPage('home')">← Back</button>
       <h2>📖 Short stories</h2>
-      <p>3-page stories. Left: your language. Right: English.</p>
+      <p>Tap a story to open it like a real book. Left page: your language. Right page: English.</p>
       <div id="storyList"></div>
-      <div id="storyReader" class="hidden">
-        <h3 id="storyTitle"></h3>
-        <div class="bookPages">
-          <div class="page"><small id="storyLangLabel"></small><p id="storyLeft"></p></div>
-          <div class="page"><small>English</small><p id="storyRight"></p></div>
-        </div>
-        <p id="storyPageNum" style="text-align:center"></p>
-        <div class="row">
-          <button class="ghost" onclick="storyPage(-1)">← Back</button>
-          <button onclick="storyPage(1)">Next →</button>
-        </div>
-      </div>
     </section>
 
-    <section id="tab-books" class="card hidden">
+    <section id="page-books" class="card hidden">
+      <button class="backBtn" onclick="showPage('home')">← Back</button>
       <h2>📕 Longer books</h2>
-      <p>Read chapter by chapter, side by side with English.</p>
+      <p>Tap a book to open it. Flip through the chapters side by side with English.</p>
       <div id="bookList"></div>
-      <div id="bookReader" class="hidden">
-        <h3 id="bookTitle"></h3>
-        <div class="bookPages">
-          <div class="page"><small id="bookLangLabel"></small><p id="bookLeft"></p></div>
-          <div class="page"><small>English</small><p id="bookRight"></p></div>
+    </section>
+
+    <section id="page-reader" class="hidden">
+      <button class="backBtn" onclick="closeReader()">← Back</button>
+      <h2 id="readerTitle" style="text-align:center"></h2>
+      <div class="bookWrap">
+        <div class="bookSpread" id="bookSpread">
+          <div class="bookPage leftPage" onclick="readerTurn(-1)">
+            <small id="readerLangLabel"></small>
+            <p id="readerLeft"></p>
+            <span class="pageNum" id="readerNumL"></span>
+          </div>
+          <div class="bookSpine"></div>
+          <div class="bookPage rightPage" onclick="readerTurn(1)">
+            <small>English</small>
+            <p id="readerRight"></p>
+            <span class="pageNum" id="readerNumR"></span>
+          </div>
         </div>
-        <p id="bookPageNum" style="text-align:center"></p>
-        <div class="row">
-          <button class="ghost" onclick="bookPage(-1)">← Back</button>
-          <button onclick="bookPage(1)">Next →</button>
-        </div>
+      </div>
+      <p style="text-align:center" id="readerHint"></p>
+      <div class="row">
+        <button class="ghost" onclick="readerTurn(-1)">← Previous page</button>
+        <button onclick="readerTurn(1)">Next page →</button>
       </div>
     </section>
 
-    <section id="tab-challenges" class="card hidden">
+    <section id="page-challenges" class="card hidden">
+      <button class="backBtn" onclick="showPage('home')">← Back</button>
       <h2>⚔️ Challenges</h2>
-      <p>Pick a difficulty. Beat the clock, earn badges.</p>
+      <p>Pick a mode. Beat the clock, earn badges.</p>
       <div class="row">
         <button onclick="startChallenge('easy')">🟢 Easy · 10 Q · 90s</button>
         <button onclick="startChallenge('medium')">🟡 Medium · 15 Q · 90s</button>
         <button onclick="startChallenge('hard')">🔴 Hard · 20 Q · 60s</button>
+        <button onclick="startChallenge('speed')">⚡ Speed · 10 Q · 30s</button>
+        <button onclick="startChallenge('reverse')">🔁 Reverse · 12 Q · 90s</button>
+        <button onclick="startChallenge('marathon')">🏃 Marathon · 30 Q · 180s</button>
       </div>
       <div id="challengeBox" class="hidden">
         <div class="bar"><div id="chProg"></div></div>
@@ -117,16 +176,67 @@
       </div>
     </section>
 
-    <section id="tab-prizes" class="card hidden">
-      <h2>🎁 Saved prizes</h2>
+    <section id="page-prizes" class="card hidden">
+      <button class="backBtn" onclick="showPage('home')">← Back</button>
+      <h2>🎁 Prize zone</h2>
+      <p>Finish levels, earn prizes. No ideas? Spin the wheel and let fate decide.</p>
+      <div class="wheelWrap">
+        <div class="wheelPointer">▼</div>
+        <div id="prizeWheel" class="prizeWheel"></div>
+        <img class="wheelCenter" src="badge-gift.png" alt="">
+      </div>
+      <button class="spinBtn" onclick="spinWheel()">🎡 SPIN THE WHEEL</button>
+      <p id="wheelResult" class="wheelResult"></p>
+      <button id="saveDreamBtn" class="ghost hidden" onclick="saveDreamPrize()">💾 Save as my dream prize</button>
+      <p id="dreamPrize" class="dreamPrize"></p>
+      <h3 style="margin-top:26px">🏆 Prizes you've earned
+        <button class="addPrizeBtn" onclick="addCustomPrize()" title="Add your own prize">➕</button>
+      </h3>
       <div id="prizeList"></div>
-      <h3 style="margin-top:18px">Your partner's prizes</h3>
+      <h3 style="margin-top:18px">💌 Your partner's prizes</h3>
       <div id="partnerPrizeList"></div>
     </section>
 
-    <section id="tab-badges" class="card hidden">
+    <section id="page-badges" class="card hidden">
+      <button class="backBtn" onclick="showPage('home')">← Back</button>
       <h2>🏅 Your badges</h2>
       <div id="badges" class="badges"></div>
+    </section>
+
+    <section id="page-settings" class="card hidden">
+      <button class="backBtn" onclick="showPage('home')">← Back</button>
+      <h2>⚙️ Settings</h2>
+      <h3>🎨 Appearance</h3>
+      <div class="row">
+        <button id="themeLightBtn" class="ghost" onclick="setTheme('light')">☀️ Light mode</button>
+        <button id="themeDarkBtn" class="ghost" onclick="setTheme('dark')">🌙 Dark mode</button>
+      </div>
+      <h3 style="margin-top:26px">👤 Account info</h3>
+      <div class="infoRow"><span>Name</span><strong id="setName"></strong></div>
+      <div class="infoRow"><span>Email</span><strong id="setEmail"></strong></div>
+      <div class="infoRow"><span>Partner code</span><strong id="setCode"></strong></div>
+      <div class="infoRow"><span>Learning</span><strong id="setLang"></strong></div>
+      <div class="infoRow"><span>Partner</span><strong id="setPartner"></strong></div>
+      <div class="infoRow"><span>Member since</span><strong id="setSince"></strong></div>
+      <h3 style="margin-top:26px">✏️ Change name</h3>
+      <input id="newName" placeholder="New name">
+      <button onclick="saveName()">Save name</button>
+      <p id="nameMsg"></p>
+      <h3 style="margin-top:26px">🔒 Change password</h3>
+      <input id="newPass" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">
+      <button onclick="changePassword()">Change password</button>
+      <p id="passMsg"></p>
+      <h3 style="margin-top:26px">🔗 Partner</h3>
+      <button class="ghost" onclick="unlinkPartner()">Unlink partner</button>
+      <p id="unlinkMsg"></p>
+      <div class="dangerZone">
+        <h3>🗑️ Delete account</h3>
+        <p>This permanently deletes your account, progress, and prizes. It cannot be undone. Type <strong>DELETE</strong> to confirm.</p>
+        <input id="deleteConfirm" placeholder="Type DELETE">
+        <button class="dangerBtn" onclick="deleteAccount()">Delete my account forever</button>
+        <p id="deleteMsg"></p>
+      </div>
+      <button class="ghost" style="margin-top:20px" onclick="logout()">🚪 Log out</button>
     </section>
   </div>
 
@@ -166,6 +276,26 @@
     <button onclick="showHome()">Back to levels</button>
   </div></div>
 </div>
+
+<div id="prizePopup" class="prizePopup hidden">
+  <div class="prizePopupCard">
+    <img src="logo-party.png" alt="">
+    <h2>🎉 You won!</h2>
+    <p id="popupPrize" class="popupPrize"></p>
+    <p>Added to your prizes earned 🎁</p>
+    <button onclick="closePrizePopup()">Awesome!</button>
+  </div>
+</div>
+
+<nav id="bottomNav" class="bottomNav hidden">
+  <button onclick="showPage('home')"><span>🏠</span>Home</button>
+  <button onclick="showPage('stories')"><img src="badge-book.png" alt="">Stories</button>
+  <button onclick="showPage('books')"><span>📕</span>Books</button>
+  <button onclick="showPage('challenges')"><img src="badge-trophy.png" alt="">Challenges</button>
+  <button onclick="showPage('streaks')"><img src="badge-streak.png" alt="">Streaks</button>
+  <button onclick="showPage('partner')"><img src="badge-heart.png" alt="">Partner</button>
+</nav>
+
 <script src="app.js"></script>
 </body>
 </html>
