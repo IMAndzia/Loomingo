@@ -34,6 +34,12 @@
 
   <div id="home" class="hidden">
     <div id="page-home">
+      <div class="walletBar">
+        <span id="heartsDisplay">❤️❤️❤️❤️❤️</span>
+        <span>⭐ <strong id="xpTotal">0</strong> XP</span>
+        <span>💎 <strong id="gemCount">0</strong></span>
+        <button class="shopBtn" onclick="showPage('shop')">🛍️ Shop</button>
+      </div>
       <div class="card" id="partnerCard">
         <button class="closeX" onclick="hidePartnerCard()">✕</button>
         <h2 id="hello"></h2>
@@ -63,6 +69,18 @@
         </aside>
       </div>
     </div>
+
+    <section id="page-shop" class="card hidden">
+      <button class="backBtn" onclick="showPage('home')">← Back</button>
+      <h2>🛍️ Loomingo Shop</h2>
+      <p>💎 You have <strong id="shopGems">0</strong> gems · ❤️ <strong id="shopHearts">5</strong>/5 hearts
+         · 🛡️ <strong id="shopShields">0</strong> redo shields · 🧊 <strong id="shopFreezes">0</strong> streak freezes</p>
+      <h3>💎 Spend gems (earned free by finishing levels)</h3>
+      <div id="gemShop"></div>
+      <h3 style="margin-top:24px">💳 Buy with real money (CAD)</h3>
+      <div id="moneyShop"></div>
+      <p id="shopMsg"></p>
+    </section>
 
     <section id="page-partner" class="card hidden">
       <button class="backBtn" onclick="showPage('home')">← Back</button>
@@ -157,15 +175,12 @@
     <section id="page-challenges" class="card hidden">
       <button class="backBtn" onclick="showPage('home')">← Back</button>
       <h2>⚔️ Challenges</h2>
+      <h3>🌱 Today's habits</h3>
+      <div id="habitList"></div>
+      <p id="habitMsg"></p>
+      <h3 style="margin-top:22px">⚔️ Challenge modes</h3>
       <p>Pick a mode. Beat the clock, earn badges.</p>
-      <div class="row">
-        <button onclick="startChallenge('easy')">🟢 Easy · 10 Q · 90s</button>
-        <button onclick="startChallenge('medium')">🟡 Medium · 15 Q · 90s</button>
-        <button onclick="startChallenge('hard')">🔴 Hard · 20 Q · 60s</button>
-        <button onclick="startChallenge('speed')">⚡ Speed · 10 Q · 30s</button>
-        <button onclick="startChallenge('reverse')">🔁 Reverse · 12 Q · 90s</button>
-        <button onclick="startChallenge('marathon')">🏃 Marathon · 30 Q · 180s</button>
-      </div>
+      <div id="challengeModes" class="row"></div>
       <div id="challengeBox" class="hidden">
         <div class="bar"><div id="chProg"></div></div>
         <p style="text-align:center">⏱ <span id="chTimer"></span>s · Score <span id="chScore"></span></p>

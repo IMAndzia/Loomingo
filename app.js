@@ -18,8 +18,9 @@ Mandarin:{flag:"🇨🇳",phrases:[["你好","nee HOW","Hello"],["谢谢","SHYEH
 Arabic:{flag:"🇸🇦",phrases:[["مرحبا","mar-HA-ba","Hello"],["شكرا","SHUK-ran","Thank you"],["من فضلك","min FAD-lak","Please"],["كيف حالك","kay-fa HA-lak","How are you"],["بخير","bee-KHAYR","Good"],["إلى اللقاء","EE-la al-lee-QA","Goodbye"],["عفوا","AF-wan","Excuse me"],["أمي","UM-mee","Mother"],["أبي","A-bee","Father"],["بيت","bayt","House"],["أحبك","oo-HIB-bak","I love you"],["ماء","ma","Water"],["قهوة","QAH-wa","Coffee"],["خبز","khubz","Bread"],["بالهناء","bil-ha-NA","Enjoy your meal"],["اليوم","al-YAWM","Today"],["غدا","GHA-dan","Tomorrow"],["عمل","A-mal","Work"],["متجر","MAT-jar","Store"],["أنا ذاهب إلى البيت","A-na DHA-hib EE-la al-BAYT","I am going home"],["سعيد","sa-EED","Happy"],["متعب","MUT-ab","Tired"],["أفتقدك","af-TA-qid-ak","I miss you"],["حظا سعيدا","HAZ-zan sa-EE-dan","Good luck"],["في صحتك","fee SAH-tak","Cheers"],["أين الحمام","AY-na al-ham-MAM","Where is the bathroom"],["كم السعر","kam as-SI-ar","How much does it cost"],["لا أفهم","la AF-ham","I do not understand"],["هل يمكنك مساعدتي","hal YUM-kin-ak moo-SA-a-da-tee","Can you help me"],["تشرفت بمعرفتك","ta-SHAR-raft bee-MA-ree-fa-tak","Nice to meet you"]]}
 };
 
-const LEVEL_THEMES = ["Greetings","Family & Home","Food & Drink","Everyday Life","Feelings","Out & About","Questions","Sentences","Conversation","Hard Mode I","Hard Mode II","Boss Level"];
-const LEVEL_ICONS = ["👋","🏠","🍽️","🌅","💛","🛍️","❓","💬","🗣️","🔥","⚡","👑"];
+const LEVEL_THEMES = ["Greetings","Family & Home","Food & Drink","Everyday Life","Feelings","Out & About","Questions","Sentences","Conversation","Hard Mode I","Hard Mode II","Boss Level",
+"Morning Routine","At the Market","Travel Basics","Weather Talk","School Days","Work Life","Health & Body","Numbers & Time","Colors & Clothes","Animals","Nature","Music & Movies","Sports","Technology","Celebrations","Directions","Shopping Pro","Restaurant Pro","Family Stories","Childhood","Dreams & Plans","Opinions","Debate Club","Storytelling","Jokes & Slang","Proverbs","Speed Talk","Master I","Master II","Grand Boss"];
+const LEVEL_ICONS = ["👋","🏠","🍽️","🌅","💛","🛍️","❓","💬","🗣️","🔥","⚡","👑","☀️","🧺","✈️","🌦️","🎒","💼","🩺","🔢","🎨","🐶","🌲","🎵","⚽","💻","🎉","🧭","🛒","🍴","👨‍👩‍👧","🧸","🌙","💭","🗣️","📚","😂","📜","🏎️","🏆","💎","👑"];
 
 let me=null, profile=null, myProgress={}, partnerProgress=[], partnerName=null, partnerProfile=null;
 let curLang="Polish", LEVELS=[];
@@ -50,11 +51,13 @@ document.addEventListener('click', e=>{
   if(!e.target.closest('.userMenuWrap')) $('userMenu').classList.add('hidden');
 });
 function showPage(page){
-  ['home','partner','streaks','stories','books','reader','challenges','prizes','badges','settings'].forEach(p=>{
+  ['home','shop','partner','streaks','stories','books','reader','challenges','prizes','badges','settings'].forEach(p=>{
     $('page-'+p).classList.toggle('hidden', p!==page);
   });
   $('userMenu').classList.add('hidden');
   if(page==='settings') renderSettings();
+  if(page==='shop') renderShop();
+  if(page==='challenges'){ renderHabits(); renderChallengeModes(); }
   if(page==='partner'){ renderPartner(); loadMessages(); clearInterval(chatPollId); chatPollId=setInterval(loadMessages,4000); }
   else clearInterval(chatPollId);
   if(page==='streaks') renderStreaks();
@@ -85,6 +88,98 @@ function cheer(correct){
     streak=0; $('lessonMascot').src='logo-waving.png'; $('streakLabel').textContent='';
   }
   $('xpCount').textContent=xp;
+}
+
+// ---------- Hearts, XP, gems, shop, habits ----------
+const STRIPE_LINKS = {
+  gems100:'#', gems550:'#', gems1200:'#', unlimited:'#', freeze:'#', shield:'#'
+};
+function unlimitedHearts(){ return profile && profile.unlimited_hearts_until && new Date(profile.unlimited_hearts_until) > new Date(); }
+function renderWallet(){
+  if(!profile) return;
+  $('heartsDisplay').textContent = unlimitedHearts() ? '💖 Unlimited hearts'
+    : '❤️'.repeat(profile.hearts??5) + '🖤'.repeat(5-(profile.hearts??5));
+  $('xpTotal').textContent = profile.xp_total||0;
+  $('gemCount').textContent = profile.gems||0;
+  $('shopGems').textContent = profile.gems||0;
+  $('shopHearts').textContent = unlimitedHearts() ? '∞' : (profile.hearts??5);
+  $('shopShields').textContent = profile.redo_shields||0;
+  $('shopFreezes').textContent = profile.streak_freezes||0;
+}
+async function saveWallet(){
+  await sb.from('profiles').update({
+    hearts:profile.hearts, xp_total:profile.xp_total, gems:profile.gems,
+    redo_shields:profile.redo_shields, streak_freezes:profile.streak_freezes,
+    unlimited_hearts_until:profile.unlimited_hearts_until, shop_unlocks:profile.shop_unlocks
+  }).eq('id',me.id);
+  renderWallet();
+}
+const GEM_ITEMS=[
+  {id:'refill', icon:'❤️', name:'Refill all 5 hearts', cost:50},
+  {id:'freeze', icon:'🧊', name:'Streak freeze (save a missed day)', cost:100},
+  {id:'shield', icon:'🛡️', name:'Redo shield ×3 (fail free, no heart/XP loss)', cost:150},
+  {id:'spin', icon:'🎡', name:'Bonus prize-wheel prize', cost:80},
+  {id:'golden', icon:'🏅', name:'Golden Loomingo badge (unlock)', cost:300},
+  {id:'unlimitedDay', icon:'💖', name:'Unlimited hearts for 24 hours', cost:200}
+];
+const MONEY_ITEMS=[
+  {id:'gems100', icon:'💎', name:'100 gems', price:'$1.99'},
+  {id:'gems550', icon:'💎', name:'550 gems (best value)', price:'$7.99'},
+  {id:'gems1200', icon:'💎', name:'1,200 gems', price:'$14.99'},
+  {id:'unlimited', icon:'💖', name:'Unlimited hearts — 1 month', price:'$4.99'},
+  {id:'freeze', icon:'🧊', name:'3 streak freezes', price:'$2.99'},
+  {id:'shield', icon:'🛡️', name:'Redo shield ×3', price:'$2.99'}
+];
+function renderShop(){
+  $('gemShop').innerHTML=GEM_ITEMS.map(i=>
+    '<div class="shopItem"><span>'+i.icon+' <strong>'+i.name+'</strong></span>'
+    +'<button onclick="buyWithGems(\''+i.id+'\')">💎 '+i.cost+'</button></div>').join('');
+  $('moneyShop').innerHTML=MONEY_ITEMS.map(i=>
+    '<div class="shopItem"><span>'+i.icon+' <strong>'+i.name+'</strong></span>'
+    +'<button onclick="buyWithMoney(\''+i.id+'\')">'+i.price+' CAD</button></div>').join('');
+  renderWallet();
+}
+async function buyWithGems(id){
+  const item=GEM_ITEMS.find(i=>i.id===id);
+  if((profile.gems||0) < item.cost) return $('shopMsg').textContent='💎 Not enough gems — finish levels to earn more (20 per level)!';
+  profile.gems-=item.cost;
+  if(id==='refill') profile.hearts=5;
+  if(id==='freeze') profile.streak_freezes=(profile.streak_freezes||0)+1;
+  if(id==='shield') profile.redo_shields=(profile.redo_shields||0)+3;
+  if(id==='unlimitedDay') profile.unlimited_hearts_until=new Date(Date.now()+864e5).toISOString();
+  if(id==='golden') profile.shop_unlocks=((profile.shop_unlocks||'')+' golden').trim();
+  if(id==='spin'){
+    const prize=PRIZE_IDEAS[Math.floor(Math.random()*PRIZE_IDEAS.length)];
+    await sb.from('user_prizes').insert({ user_id:me.id, title:prize });
+    $('popupPrize').textContent=prize; $('prizePopup').classList.remove('hidden');
+  }
+  await saveWallet(); confettiBurst(70);
+  $('shopMsg').textContent='✅ '+item.name+' — enjoy!';
+}
+function buyWithMoney(id){
+  const link=STRIPE_LINKS[id];
+  if(!link || link==='#') return $('shopMsg').textContent='💳 Payments not connected yet — add your Stripe payment link in app.js (STRIPE_LINKS) to turn this on.';
+  window.open(link,'_blank');
+}
+const HABITS=[
+  {id:'lesson',label:'📚 Finish a lesson'},{id:'story',label:'📖 Read a story or book'},
+  {id:'challenge',label:'⚔️ Play a challenge'},{id:'partner',label:'💌 Message your partner'},
+  {id:'prize',label:'🎁 Spin the wheel or add a prize'},{id:'goal',label:'⏱️ Hit my daily minute goal'}
+];
+let todayHabits=new Set();
+async function renderHabits(){
+  const { data } = await sb.from('habits').select('habit').eq('user_id',me.id).eq('day',todayKey());
+  todayHabits=new Set((data||[]).map(r=>r.habit));
+  $('habitList').innerHTML=HABITS.map(h=>
+    '<div class="habitRow '+(todayHabits.has(h.id)?'doneHabit':'')+'" onclick="toggleHabit(\''+h.id+'\')">'
+    +'<span class="habitCheck">'+(todayHabits.has(h.id)?'✅':'⬜')+'</span><span>'+h.label+'</span></div>').join('');
+  $('habitMsg').textContent = todayHabits.size===HABITS.length
+    ? '🌟 Perfect day — all habits done!' : todayHabits.size+' of '+HABITS.length+' habits done today.';
+}
+async function toggleHabit(id){
+  if(todayHabits.has(id)) await sb.from('habits').delete().eq('user_id',me.id).eq('day',todayKey()).eq('habit',id);
+  else { await sb.from('habits').insert({ user_id:me.id, day:todayKey(), habit:id }); confettiBurst(30); }
+  renderHabits();
 }
 
 // ---------- Streaks, minutes, reminder ----------
@@ -199,7 +294,7 @@ function renderPartner(){
   $('partnerTitle').textContent='💌 '+partnerProfile.name;
   $('partnerStats').innerHTML=
     '<div class="infoRow"><span>Learning</span><strong>'+(LANGS[pLang]?LANGS[pLang].flag:'')+' '+pLang+'</strong></div>'
-    +'<div class="infoRow"><span>Levels finished</span><strong>'+doneLevels.size+' / 12</strong></div>'
+    +'<div class="infoRow"><span>Levels finished</span><strong>'+doneLevels.size+' / '+LEVELS.length+'</strong></div>'
     +'<div class="infoRow"><span>Day streak</span><strong>🔥 '+pStreak+'</strong></div>'
     +'<div class="infoRow"><span>Stories read</span><strong>'+(partnerProfile.stories_read||0)+'</strong></div>'
     +'<div class="infoRow"><span>Books opened</span><strong>'+(partnerProfile.books_read||0)+'</strong></div>'
@@ -208,7 +303,7 @@ function renderPartner(){
   $('partnerLevels').innerHTML='<div class="partnerLevelGrid">'
     +LEVEL_THEMES.map((t,i)=>'<div class="pNode '+(doneLevels.has(i)?'done':'')+'" title="Level '+(i+1)+' · '+t+'">'
       +(doneLevels.has(i)?'⭐':LEVEL_ICONS[i])+'</div>').join('')+'</div>'
-    +'<p style="margin-top:10px">'+partnerProfile.name+' finished '+doneLevels.size+' of 12 '+pLang+' levels.</p>';
+    +'<p style="margin-top:10px">'+partnerProfile.name+' finished '+doneLevels.size+' of '+LEVELS.length+' '+pLang+' levels.</p>';
 }
 async function loadMessages(){
   if(!partnerProfile) return;
@@ -239,7 +334,7 @@ async function sendMessage(){
 function buildLevels(lang){
   const phrases = LANGS[lang].phrases;
   LEVELS = LEVEL_THEMES.map((theme,i)=>{
-    const start = (i*3) % phrases.length;
+    const start = (i*2) % phrases.length;
     const slice = [];
     for(let k=0;k<8;k++) slice.push(phrases[(start+k)%phrases.length]);
     return { title:"Level "+(i+1)+" · "+theme, icon:LEVEL_ICONS[i], phrases:slice };
@@ -308,8 +403,8 @@ async function changePassword(){
 }
 async function unlinkPartner(){
   if(!profile.partner_id) return $('unlinkMsg').textContent='You are not linked to anyone.';
-  await sb.from('profiles').update({ partner_id:null }).eq('id',me.id);
-  $('unlinkMsg').textContent='✅ Unlinked.';
+  await sb.rpc('unlink_partner');
+  $('unlinkMsg').textContent='✅ Unlinked both ways.';
   showHome();
 }
 async function deleteAccount(){
@@ -326,9 +421,9 @@ async function deleteAccount(){
 async function link(){
   const code=$('linkCode').value.trim().toUpperCase();
   if(!code) return $('linkMsg').textContent="Enter your partner's code first.";
-  const { data } = await sb.from('profiles').select('*').eq('code',code).neq('id',me.id).single();
+  const { data, error } = await sb.rpc('link_partner', { p_code: code });
+  if(error) return $('linkMsg').textContent='Could not link: '+error.message;
   if(!data) return $('linkMsg').textContent='No account with that code.';
-  await sb.from('profiles').update({ partner_id:data.id }).eq('id',me.id);
   showHome();
 }
 async function changeLanguage(lang){
@@ -354,7 +449,8 @@ function renderBadges(){
     {img:'badge-star.png',label:'First level',earned:done>=1},
     {img:'badge-streak.png',label:'On fire (3 levels)',earned:done>=3},
     {img:'badge-rocket.png',label:'Rocket (6 levels)',earned:done>=6},
-    {img:'badge-trophy.png',label:'Champion (12 levels)',earned:done>=12},
+    {img:'badge-trophy.png',label:'Halfway hero (21 levels)',earned:done>=21},
+    {img:'badge-trophy.png',label:'Champion (42 levels)',earned:done>=42},
     {img:'badge-heart.png',label:'Partner linked',earned:!!profile.partner_id},
     {img:'badge-globe.png',label:'Explorer',earned:curLang!=='Polish'},
     {img:'badge-book.png',label:'Story reader',earned:(profile.stories_read||0)>=1},
@@ -364,6 +460,7 @@ function renderBadges(){
     {img:'badge-gift.png',label:'Prize collector (3)',earned:prizes>=3},
     {img:'badge-party.png',label:'Challenge winner',earned:(profile.challenges_won||0)>=1},
     {img:'badge-streak.png',label:'Challenge pro (5 wins)',earned:(profile.challenges_won||0)>=5},
+    {img:'badge-gift.png',label:'Golden Loomingo',earned:(profile.shop_unlocks||'').includes('golden')},
     {img:'logo.png',label:'Loomingo fan',earned:true}
   ];
   $('badges').innerHTML=badges.map(b=>
@@ -461,7 +558,7 @@ async function showHome(){
   const { data:act } = await sb.from('activity_days').select('day').eq('user_id',me.id);
   activitySet=new Set((act||[]).map(r=>r.day));
   $('streakCount').textContent=computeStreak(activitySet);
-  renderGoalMini();
+  renderGoalMini(); renderWallet();
   $('who').textContent='👋 '+p.name+' ▾';
   $('hello').textContent='Hello, '+p.name+'! '+LANGS[curLang].flag;
   $('myCode').textContent=p.code;
@@ -475,7 +572,7 @@ async function showHome(){
     partnerActivitySet=new Set((pact||[]).map(r=>r.day));
     $('linkMsg').textContent='🔗 Linked with '+partner.name+' — they finished '+partnerProgress.length+' level(s) in '+(partner.language||'Polish')+'. Tap Partner below to see more + message them.';
   } else $('linkMsg').textContent='Not linked yet.';
-  $('learnTitle').textContent=LANGS[curLang].flag+' Learn '+curLang+' — 12 levels';
+  $('learnTitle').textContent=LANGS[curLang].flag+' Learn '+curLang+' — '+LEVELS.length+' levels';
   const box=$('levels'); box.innerHTML='';
   const road=document.createElement('div'); road.className='roadmap';
   road.innerHTML='<div class="startFlag">🚩 START</div>';
@@ -494,7 +591,7 @@ async function showHome(){
     road.appendChild(row);
   });
   const fin=document.createElement('div'); fin.className='finishFlag';
-  fin.innerHTML='<img src="badge-trophy.png" alt=""><p>🏁 Finish all 12 levels!</p>';
+  fin.innerHTML='<img src="badge-trophy.png" alt=""><p>🏁 Finish all '+LEVELS.length+' levels!</p>';
   road.appendChild(fin);
   box.appendChild(road);
   loadUserPrizes();
@@ -555,8 +652,10 @@ function talePages(seed, pageCount, perPage){
   }
   return pages;
 }
-const STORY_TITLES=["A Sunny Morning","Trip to the Market","Dinner with a Friend","The Little Helper","A Day by the River","Grandma's Kitchen"];
-const BOOK_TITLES=["The Long Journey Home","Adventures in the City","The Summer of Mia and Leo","A Week of Small Wins"];
+const STORY_TITLES=["A Sunny Morning","Trip to the Market","Dinner with a Friend","The Little Helper","A Day by the River","Grandma's Kitchen",
+"The Lost Key","A Rainy Day","The New Neighbour","Baking Day","The Garden","A Letter Arrives","The Bus Ride","Snow Day","The Picnic","A Small Surprise","The Library","Helping Hands","The Birthday Cake","A Walk in the Park","The Broken Umbrella","Sunday Breakfast","The Old Photograph","A Trip to Town","The Friendly Cat","Market Morning","The Singing Bird","A Cozy Evening","The Long Walk","Harvest Time","The Night Train","A Kind Stranger","The School Fair","Winter Lights","The River Path","Home Again"];
+const BOOK_TITLES=["The Long Journey Home","Adventures in the City","The Summer of Mia and Leo","A Week of Small Wins",
+"The House on the Hill","Letters from Afar","The Four Seasons","A Year of Firsts","The Village Festival","The Mountain Path","Seaside Days","The Night Market","Grandma's Recipes","The Old Lighthouse","A Winter to Remember","The Garden Club","Trains and Tales","The Music Room","A Friend in Need","The Harvest Moon","City Lights","The River Bend","Stories My Father Told","The Little Bakery","A Spring Awakening","The Longest Day","Home for the Holidays","The Wandering Cat","A Pocket Full of Stars","The Clockmaker","Summer Storms","The Quiet Library","A New Beginning","The Last Train Home","Golden Autumn","The Storyteller"];
 function renderStories(){
   $('storyList').innerHTML=STORY_TITLES.map((t,i)=>
     '<div class="level" onclick="openStory('+i+')"><div><strong>📖 '+t+'</strong><br><small style="color:#94a3b8">3 pages · '+LANGS[curLang].flag+' '+curLang+' / English</small></div><span class="badge">Read</span></div>').join('');
@@ -615,11 +714,24 @@ function readerTurn(dir){
 function closeReader(){ showPage(readerFrom); }
 
 // ---------- Challenges ----------
+const CHALLENGE_MODES=[];
+['Easy','Medium','Hard','Speed','Reverse','Marathon'].forEach(name=>{
+  [10,15,20,30,40,50].forEach(n=>CHALLENGE_MODES.push({
+    id:name.toLowerCase()+n, label:name+' · '+n+' Q', n,
+    t: (name==='Speed'||name==='Hard') ? n*3 : n*6,
+    reverse:name==='Reverse'
+  }));
+});
+function renderChallengeModes(){
+  $('challengeModes').innerHTML=CHALLENGE_MODES.map(m=>
+    '<button onclick="startChallenge(\''+m.id+'\')">'+m.label+' · '+m.t+'s</button>').join('');
+}
 function startChallenge(diff){
-  chDiff=diff;
-  const cfg={easy:{n:10,t:90},medium:{n:15,t:90},hard:{n:20,t:60},
-             speed:{n:10,t:30},reverse:{n:12,t:90},marathon:{n:30,t:180}}[diff];
-  chQs=shuffle([...LANGS[curLang].phrases]).slice(0,cfg.n);
+  const cfg = CHALLENGE_MODES.find(m=>m.id===diff) || {n:10,t:90,reverse:false};
+  chDiff = cfg.reverse ? 'reverse' : diff;
+  const pool=[...LANGS[curLang].phrases];
+  chQs=[];
+  while(chQs.length<cfg.n) chQs.push(pool[Math.floor(Math.random()*pool.length)]);
   chIdx=0; chScore=0; chTime=cfg.t;
   $('challengeBox').classList.remove('hidden');
   clearInterval(chTimerId);
@@ -652,7 +764,7 @@ async function endChallenge(){
   clearInterval(chTimerId);
   const won = chScore>=Math.ceil(chQs.length*0.7);
   $('chPhrase').textContent=won?'🏆 You win!':'⏱ Challenge over';
-  $('chPron').textContent='Score: '+chScore+' / '+chQs.length+' ('+chDiff+')';
+  $('chPron').textContent='Score: '+chScore+' / '+chQs.length;
   $('chChoices').innerHTML=''; $('chMsg').textContent=won?'Badge progress saved!':'Get 70% to win. Try again!';
   if(won){
     confettiBurst(80);
@@ -726,13 +838,34 @@ async function next(){
     questions=shuffle([...levelPhrases]).slice(0, curLevel>=9 ? 8 : 4);
     return ask();
   }
-  await sb.from('progress').upsert({ user_id:me.id, level:curLevel, language:curLang, prize:(myProgress[curLevel]||{}).prize||null });
-  confettiBurst(120);
+  const maxScore = 8 + (curLevel>=9 ? 8 : 4);
+  const passed = score >= Math.ceil(maxScore*0.7);
+  let note='';
+  if(passed){
+    const earned = 20 + (score===maxScore ? 10 : 0);
+    profile.gems=(profile.gems||0)+earned;
+    profile.xp_total=(profile.xp_total||0)+xp;
+    note='💎 +'+earned+' gems'+(score===maxScore?' (perfect bonus!)':'');
+    await sb.from('progress').upsert({ user_id:me.id, level:curLevel, language:curLang, prize:(myProgress[curLevel]||{}).prize||null });
+    confettiBurst(120);
+  } else if((profile.redo_shields||0)>0){
+    profile.redo_shields--; note='🛡️ Redo shield used — no heart lost. '+profile.redo_shields+' left.';
+  } else if(unlimitedHearts()){
+    note='💖 Unlimited hearts — no heart lost.';
+  } else {
+    profile.hearts=(profile.hearts??5)-1;
+    if(profile.hearts<=0){
+      profile.xp_total=Math.max(0,(profile.xp_total||0)-50);
+      profile.hearts=5;
+      note='💔 Out of hearts! −50 XP. Hearts refilled — be careful!';
+    } else note='💔 Level failed — lost a heart. '+profile.hearts+' left.';
+  }
+  await saveWallet();
   $('lesson').classList.add('hidden'); $('done').classList.remove('hidden');
-  $('doneTitle').textContent='🎉 '+LEVELS[curLevel].title+' complete!';
-  $('doneScore').textContent='You got '+score+' correct and earned '+xp+' XP.';
+  $('doneTitle').textContent = passed ? '🎉 '+LEVELS[curLevel].title+' complete!' : '💪 So close — try again!';
+  $('doneScore').textContent='You got '+score+' / '+maxScore+' correct and earned '+xp+' XP. '+note;
   $('prizeInput').value=(myProgress[curLevel]||{}).prize||'';
-  $('prizeMsg').textContent='';
+  $('prizeMsg').textContent = passed ? '' : 'Pass with 70% to unlock the next level and set a prize.';
 }
 async function savePrize(){
   const prize=$('prizeInput').value.trim();

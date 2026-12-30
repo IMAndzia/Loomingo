@@ -246,6 +246,18 @@ button.ghost.activeTheme, button.ghost.activeGoal { background:#38bdf8; color:#0
   background:linear-gradient(135deg,#ec4899,#f59e0b); color:#fff; font-size:15px;
   box-shadow:0 4px 0 #9d174d; vertical-align:middle; }
 .addPrizeBtn:hover { filter:brightness(1.1); }
+/* Wallet, shop, habits */
+.walletBar { display:flex; align-items:center; gap:16px; flex-wrap:wrap;
+  background:#1e293b; border-radius:16px; padding:14px 18px; margin-bottom:16px; font-size:17px; }
+.shopBtn { width:auto; margin:0 0 0 auto; padding:10px 18px; border-radius:999px;
+  background:linear-gradient(135deg,#8b5cf6,#ec4899); color:#fff; }
+.habitRow { display:flex; align-items:center; gap:12px; background:#0f172a;
+  border:1px solid #334155; border-radius:12px; padding:12px 14px; margin-bottom:8px; cursor:pointer; }
+.habitRow.doneHabit { border-color:#22c55e; opacity:.75; }
+.habitRow .habitCheck { font-size:22px; }
+.shopItem { display:flex; justify-content:space-between; align-items:center; gap:12px;
+  background:#0f172a; border:1px solid #334155; border-radius:14px; padding:14px; margin-bottom:10px; }
+.shopItem button { width:auto; margin:0; padding:10px 16px; white-space:nowrap; }
 body.light { background:#e0f2fe; color:#0f172a; }
 body.light header, body.light .card, body.light .userMenu, body.light .bottomNav { background:#ffffff; }
 body.light .bottomNav { border-top-color:#cbd5e1; }
@@ -270,6 +282,7 @@ body.light .prize { background:#fef3c7; }
 body.light .wheelCenter { background:#ffffff; }
 body.light #page-prizes .prizeRow { background:linear-gradient(135deg,#fef3c7,#fce7f3); }
 body.light .prizePopupCard { background:#ffffff; }
+body.light .walletBar, body.light .habitRow, body.light .shopItem { background:#fff; border-color:#cbd5e1; }
 body.light #authMsg { color:#dc2626; }
 body.light .choice.right { background:#bbf7d0; }
 body.light .choice.wrong { background:#fecaca; }
