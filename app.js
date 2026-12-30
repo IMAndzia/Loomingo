@@ -131,12 +131,12 @@ const MONEY_ITEMS=[
   {id:'shield', icon:'🛡️', name:'Redo shield ×3', price:'$2.99'}
 ];
 function renderShop(){
-  $('gemShop').innerHTML=GEM_ITEMS.map(i=>
-    '<div class="shopItem"><span>'+i.icon+' <strong>'+i.name+'</strong></span>'
-    +'<button onclick="buyWithGems(\''+i.id+'\')">💎 '+i.cost+'</button></div>').join('');
-  $('moneyShop').innerHTML=MONEY_ITEMS.map(i=>
-    '<div class="shopItem"><span>'+i.icon+' <strong>'+i.name+'</strong></span>'
-    +'<button onclick="buyWithMoney(\''+i.id+'\')">'+i.price+' CAD</button></div>').join('');
+  const card=(i,btn)=>'<div class="shopCard"><div class="shopIcon">'+i.icon+'</div>'
+    +'<strong>'+i.name+'</strong>'+btn+'</div>';
+  $('gemShop').innerHTML='<div class="shopGrid">'+GEM_ITEMS.map(i=>
+    card(i,'<button class="gemBuy" onclick="buyWithGems(\''+i.id+'\')">💎 '+i.cost+'</button>')).join('')+'</div>';
+  $('moneyShop').innerHTML='<div class="shopGrid">'+MONEY_ITEMS.map(i=>
+    card(i,'<button class="moneyBuy" onclick="buyWithMoney(\''+i.id+'\')">'+i.price+' CAD</button>')).join('')+'</div>';
   renderWallet();
 }
 async function buyWithGems(id){

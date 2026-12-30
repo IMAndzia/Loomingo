@@ -258,6 +258,27 @@ button.ghost.activeTheme, button.ghost.activeGoal { background:#38bdf8; color:#0
 .shopItem { display:flex; justify-content:space-between; align-items:center; gap:12px;
   background:#0f172a; border:1px solid #334155; border-radius:14px; padding:14px; margin-bottom:10px; }
 .shopItem button { width:auto; margin:0; padding:10px 16px; white-space:nowrap; }
+/* Fun shop */
+.gemBanner { display:inline-block; font-size:30px; font-weight:900; color:#e879f9;
+  background:linear-gradient(135deg,#581c87,#831843); border:3px solid #e879f9;
+  border-radius:999px; padding:10px 28px; margin:6px 0 12px;
+  box-shadow:0 0 24px rgba(232,121,249,.45); animation:pulse 1.6s infinite; }
+.shopGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px; }
+.shopCard { background:linear-gradient(160deg,#1e293b,#0f172a); border:2px solid #334155;
+  border-radius:20px; padding:18px 14px; text-align:center;
+  display:flex; flex-direction:column; gap:10px; align-items:center;
+  transition:transform .15s, border-color .15s; }
+.shopCard:hover { transform:translateY(-4px) scale(1.03); border-color:#e879f9;
+  box-shadow:0 12px 26px rgba(0,0,0,.45); }
+.shopIcon { font-size:52px; animation:bob 2.4s ease-in-out infinite; }
+.shopCard strong { font-size:15px; line-height:1.35; flex:1; }
+.gemBuy { background:linear-gradient(135deg,#8b5cf6,#ec4899); color:#fff;
+  border-radius:999px; box-shadow:0 5px 0 #581c87; font-size:17px; }
+.gemBuy:hover { filter:brightness(1.15); }
+.moneyBuy { background:linear-gradient(135deg,#22c55e,#0ea5e9); color:#fff;
+  border-radius:999px; box-shadow:0 5px 0 #14532d; font-size:16px; }
+.moneyBuy:hover { filter:brightness(1.15); }
+#shopMsg { text-align:center; font-size:18px; font-weight:800; color:#4ade80; margin-top:16px; }
 body.light { background:#e0f2fe; color:#0f172a; }
 body.light header, body.light .card, body.light .userMenu, body.light .bottomNav { background:#ffffff; }
 body.light .bottomNav { border-top-color:#cbd5e1; }
@@ -283,6 +304,7 @@ body.light .wheelCenter { background:#ffffff; }
 body.light #page-prizes .prizeRow { background:linear-gradient(135deg,#fef3c7,#fce7f3); }
 body.light .prizePopupCard { background:#ffffff; }
 body.light .walletBar, body.light .habitRow, body.light .shopItem { background:#fff; border-color:#cbd5e1; }
+body.light .shopCard { background:linear-gradient(160deg,#ffffff,#fdf4ff); border-color:#e9d5ff; }
 body.light #authMsg { color:#dc2626; }
 body.light .choice.right { background:#bbf7d0; }
 body.light .choice.wrong { background:#fecaca; }
