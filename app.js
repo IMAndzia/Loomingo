@@ -28,10 +28,11 @@ const LEVEL_CATS=[
 const LEVEL_THEMES=[],LEVEL_ICONS=[];
 [""," Round 2"," Review"," Challenge"," Pro"," Master"].forEach(s=>LEVEL_CATS.forEach(c=>{LEVEL_THEMES.push(c.name+s);LEVEL_ICONS.push(c.icon);}));
 LEVEL_THEMES[41]="Grand Boss — Everything";LEVEL_ICONS[41]="👑";
-let me=null,profile=null,myProgress={},partnerProgress=[],partnerName=null,partnerProfile=null;
+let me=null,profile=null,userRole=null,myProgress={},partnerProgress=[],partnerName=null,partnerProfile=null;
 let curLang="Polish",LEVELS=[],curLevel=0,part=1,curQ=0,score=0,questions=[],levelPhrases=[];
 let readerPages=[],readerIdx=0,readerFrom='read',readerLabel='Page';
-let chQs=[],chIdx=0,chScore=0,chTime=0,chTimerId=null,chDiff="easy",chMode=null,chCombo=0,chBestCombo=0,chIsDaily=false,xp=0,streak=0;
+let chQs=[],chIdx=0,chScore=0,chTime=0,chTimerId=null,chDiff="easy",xp=0,streak=0;
+let chMode=null,chCombo=0,chBestCombo=0,chTotalTime=0;
 let activitySet=new Set(),partnerActivitySet=new Set(),chatPollId=null,lastMsgCount=-1,userPrizes=[];
 const $=id=>document.getElementById(id);
 const msg=t=>$('authMsg').textContent=t;
@@ -54,13 +55,42 @@ function setTheme(t){document.body.classList.toggle('light',t==='light');localSt
 $('themeLightBtn').classList.toggle('activeTheme',t==='light');$('themeDarkBtn').classList.toggle('activeTheme',t==='dark');}
 function toggleUserMenu(e){e.stopPropagation();$('userMenu').classList.toggle('hidden');}
 document.addEventListener('click',e=>{if(!e.target.closest('.userMenuWrap'))$('userMenu').classList.add('hidden');});
-function showPage(page){['home','shop','profile','leaderboard','pro','partner','streaks','read','reader','challenges','prizes','badges','settings']
+
+const isSupporter=()=>userRole==='supporter';
+function applyRoleUI(){
+document.body.classList.toggle('supporterMode',isSupporter());
+['home','read','challenges','streaks'].forEach(p=>$('nav-'+p).classList.toggle('hidden',isSupporter()));
+['prizes','shop'].forEach(p=>$('nav-'+p).classList.toggle('hidden',!isSupporter()));
+$('partnerBackBtn').classList.toggle('hidden',isSupporter());
+$('supportLinkCard').classList.toggle('hidden',!isSupporter()||!!(profile&&profile.partner_id));
+document.querySelectorAll('.backBtn').forEach(b=>{if(b.id!=='partnerBackBtn')b.setAttribute('onclick',"showPage('"+(isSupporter()?'partner':'home')+"')");});
+if(profile){$('supportHello').textContent='Hello, '+profile.name+'! 💌';$('supportMyCode').textContent=profile.code;}
+if($('setRole')){$('setRole').textContent=userRole==='both'?'💙 Learning + supporting':isSupporter()?'💌 Supporting my partner':'📚 Learning their language';
+$('roleLearnerBtn').classList.toggle('activeTheme',userRole==='learner');
+$('roleSupporterBtn').classList.toggle('activeTheme',userRole==='supporter');
+$('roleBothBtn').classList.toggle('activeTheme',userRole==='both');}
+}
+async function chooseRole(role){
+userRole=role;
+if(me)localStorage.setItem('loomingoRole_'+me.id,role);
+if(profile)profile.role=role;
+let note='';
+if(me){const{error}=await sb.from('profiles').update({role}).eq('id',me.id);
+if(error)note='Saved on this device. Run the role SQL so it saves on every device.';}
+$('roleChoice').classList.add('hidden');$('home').classList.remove('hidden');$('bottomNav').classList.remove('hidden');
+applyRoleUI();playSound('win');confettiBurst(70);
+if($('settingsRoleMsg'))$('settingsRoleMsg').textContent=note||'✅ Role saved.';
+showPage(isSupporter()?'partner':'home');
+}
+function showPage(page){if(isSupporter()&&['home','read','challenges','streaks','reader','call'].includes(page))page='partner';
+['home','shop','profile','leaderboard','pro','partner','streaks','read','reader','challenges','call','prizes','badges','settings']
 .forEach(p=>$('page-'+p).classList.toggle('hidden',p!==page));$('userMenu').classList.add('hidden');
 if(page==='settings'){renderSettings();setSound(soundOn());}
 if(page==='shop')renderShop();if(page==='profile')renderProfile();
 if(page==='leaderboard')renderLeaderboard();if(page==='pro')renderPro();
 if(page==='read'){renderStories();renderBooks();}
 if(page==='challenges'){renderHabits();renderChallengeModes();renderDailyChallenge();}
+if(page==='call')renderCall();
 if(page==='partner'){renderPartner();loadMessages();clearInterval(chatPollId);chatPollId=setInterval(loadMessages,4000);}
 else clearInterval(chatPollId);
 if(page==='streaks')renderStreaks();if(page==='prizes'){buildWheel();loadUserPrizes();}
@@ -80,7 +110,7 @@ else{streak=0;$('lessonMascot').src='logo-waving.png';$('streakLabel').textConte
 $('xpCount').textContent=xp;}
 const AVATARS=['logo.png','logo-waving.png','logo-party.png','badge-heart.png','badge-streak.png','badge-trophy.png','badge-book.png','badge-rocket.png','badge-star.png','badge-gift.png','badge-globe.png'];
 function renderProfile(){if(!profile)return;$('profileAvatar').src=profile.avatar||'logo.png';$('profileName').textContent=profile.name;
-$('profileUsername').textContent='@'+(profile.username||'no-username')+' · learning '+LANGS[curLang].flag+' '+curLang;
+$('profileUsername').textContent='@'+(profile.username||'no-username')+(userRole==='both'?' · 💙 learning '+LANGS[curLang].flag+' '+curLang+' + supporting':isSupporter()?' · 💌 supporting my partner':' · learning '+LANGS[curLang].flag+' '+curLang);
 $('profileProBadge').innerHTML=profile.is_pro?'<span class="badge">💎 PRO</span>':'';
 $('avatarPick').innerHTML=AVATARS.map(a=>'<img src="'+a+'" class="'+((profile.avatar||'logo.png')===a?'chosenAvatar':'')+'" onclick="pickAvatar(\''+a+'\')">').join('');
 $('profileStats').innerHTML=
@@ -93,7 +123,8 @@ $('profileStats').innerHTML=
 +'<div class="infoRow"><span>⚔️ Challenges won</span><strong>'+(profile.challenges_won||0)+'</strong></div>'
 +'<div class="infoRow"><span>⏱️ Minutes today</span><strong>'+minutesToday()+' / '+goalMinutes()+'</strong></div>';
 $('profileBadges').innerHTML=$('badges').innerHTML;}
-async function pickAvatar(a){profile.avatar=a;await sb.from('profiles').update({avatar:a}).eq('id',me.id);playSound('correct');renderProfile();}
+async function pickAvatar(a){profile.avatar=a;await sb.from('profiles').update({avatar:a}).eq('id',me.id);playSound('correct');renderProfile();
+$('who').innerHTML='<img src="'+a+'" style="width:26px;height:26px;object-fit:contain;vertical-align:middle"> '+esc(profile.name)+' ▾';}
 async function renderLeaderboard(){const{data}=await sb.from('profiles').select('id,name,username,avatar,xp_total,language,is_pro')
 .order('xp_total',{ascending:false}).limit(50);const medals=['🥇','🥈','🥉'];
 $('leaderboardList').innerHTML=(data||[]).map((u,i)=>'<div class="lbRow '+(u.id===me.id?'meRow':'')+'"><span class="lbRank">'
@@ -103,7 +134,7 @@ $('leaderboardList').innerHTML=(data||[]).map((u,i)=>'<div class="lbRow '+(u.id=
 async function renderPro(){const{count}=await sb.from('profiles').select('*',{count:'exact',head:true});
 const spots=Math.max(0,100-(count||0));
 $('founderSpots').textContent=spots>0?'🔥 Only '+spots+' founder spots left — lock in 50% off forever!':'Founder spots are gone — regular pricing applies.';
-if(profile&&profile.is_pro)$('proMsg').textContent='💎 You are Pro! Listen button unlocked in lessons.';}
+if(profile&&profile.is_pro)$('proMsg').textContent='💎 You are Pro! Call Loomi and Listen are unlocked.';}
 const PRO_LINKS={monthly:'#',yearly:'#'};
 function subscribePro(plan){const link=PRO_LINKS[plan];
 if(!link||link==='#')return $('proMsg').textContent='💳 Subscriptions not connected yet — add your Stripe subscription link in app.js (PRO_LINKS).';
@@ -188,7 +219,7 @@ async function saveReminder(){const t=$('reminderTime').value;if(!t)return;local
 if('Notification' in window&&Notification.permission==='default')await Notification.requestPermission();
 $('reminderMsg').textContent='⏰ Reminder set for '+t+' every day. Keep this tab open and Loomingo will nudge you.';}
 setInterval(()=>{const t=localStorage.getItem('loomingoReminder');if(!t||!me)return;const now=new Date();
-const hhmm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+    const hhmm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
 const fired='loomingoReminderFired_'+todayKey();
 if(hhmm===t&&!localStorage.getItem(fired)&&minutesToday()<goalMinutes()){localStorage.setItem(fired,'1');
 const text='🔥 Streak check! '+minutesToday()+' of '+goalMinutes()+' minutes done today.';
@@ -215,7 +246,7 @@ $('streakSub').textContent=activitySet.has(todayKey())?'You showed up today — 
 const saved=localStorage.getItem('loomingoReminder');if(saved)$('reminderTime').value=saved;
 renderCalendar();renderGoal();renderStreakBadges();}
 function renderPartner(){if(!partnerProfile){$('partnerTitle').textContent='💌 Your partner';
-$('partnerStats').innerHTML='<p>Not linked yet. Share your code on the home page, then enter their code to link.</p>';
+$('partnerStats').innerHTML='<p>Not linked yet. Share your code above, then enter their code to link.</p>';
 $('partnerLevels').innerHTML='';$('chatBox').innerHTML='';return;}
 const pLang=partnerProfile.language||'Polish',doneLevels=new Set(partnerProgress.map(r=>r.level));
 $('partnerTitle').innerHTML='💌 '+esc(partnerProfile.name)+(partnerProfile.is_pro?' 💎':'');
@@ -299,7 +330,7 @@ $('setUsername').textContent='@'+(profile.username||'—');$('setEmail').textCon
 $('setCode').textContent=profile.code;$('setLang').textContent=LANGS[curLang].flag+' '+curLang;
 $('setPartner').textContent=partnerName?'🔗 '+partnerName:'Not linked';
 $('setSince').textContent=me.created_at?new Date(me.created_at).toLocaleDateString():'—';
-$('newName').value=profile.name;$('newUsername').value=profile.username||'';}
+applyRoleUI();$('newName').value=profile.name;$('newUsername').value=profile.username||'';}
 async function saveName(){const name=$('newName').value.trim();if(!name)return $('nameMsg').textContent='Enter a name first.';
 const{error}=await sb.from('profiles').update({name}).eq('id',me.id);
 if(error)return $('nameMsg').textContent=error.message;profile.name=name;
@@ -323,11 +354,13 @@ $('deleteMsg').textContent='Deleting your account...';
 const{error}=await sb.rpc('delete_my_account');
 if(error)return $('deleteMsg').textContent='Could not delete: '+error.message+' (did you run the SQL?)';
 await sb.auth.signOut();alert('Your Loomingo account has been deleted. 💙');location.reload();}
-async function link(){const code=$('linkCode').value.trim().toUpperCase();
-if(!code)return $('linkMsg').textContent="Enter your partner's code first.";
+async function link(source){const codeEl=source==='support'?$('supportLinkCode'):$('linkCode');
+const msgEl=source==='support'?$('supportLinkMsg'):$('linkMsg');
+const code=codeEl.value.trim().toUpperCase();
+if(!code)return msgEl.textContent="Enter your partner's code first.";
 const{data,error}=await sb.rpc('link_partner',{p_code:code});
-if(error)return $('linkMsg').textContent='Could not link: '+error.message;
-if(!data)return $('linkMsg').textContent='No account with that code.';
+if(error)return msgEl.textContent='Could not link: '+error.message;
+if(!data)return msgEl.textContent='No account with that code.';
 playSound('win');showHome();}
 async function changeLanguage(lang){await sb.from('profiles').update({language:lang}).eq('id',me.id);showHome();}
 function hidePartnerCard(){$('partnerCard').classList.add('hidden');$('partnerSideBtn').classList.remove('hidden');
@@ -388,8 +421,10 @@ async function showHome(){$('auth').classList.add('hidden');$('lesson').classLis
 $('home').classList.remove('hidden');$('bottomNav').classList.remove('hidden');
 if(localStorage.getItem('loomingoPartnerCardHidden'))hidePartnerCard();
 const{data:p,error:pErr}=await sb.from('profiles').select('*').eq('id',me.id).single();
-if(pErr||!p)throw new Error('Profile not found — did you run the SQL? '+(pErr?pErr.message:''));
-profile=p;curLang=LANGS[p.language]?p.language:'Polish';buildLevels(curLang);
+if(pErr||!p)throw new Error('Profile not found — did you run all the SQL? '+(pErr?pErr.message:''));
+profile=p;
+userRole=p.role||localStorage.getItem('loomingoRole_'+me.id)||null;
+curLang=LANGS[p.language]?p.language:'Polish';buildLevels(curLang);
 const pick=$('langPick');
 pick.innerHTML=Object.keys(LANGS).map(l=>'<option value="'+l+'">'+LANGS[l].flag+' '+l+'</option>').join('');pick.value=curLang;
 const{data:rows}=await sb.from('progress').select('*').eq('user_id',me.id).eq('language',curLang);
@@ -414,7 +449,7 @@ const box=$('levels');box.innerHTML='';const road=document.createElement('div');
 road.innerHTML='<div class="startFlag">🚩 START</div>';
 const currentLevel=LEVELS.findIndex((lv,i)=>!myProgress[i]);
 LEVELS.forEach((lv,i)=>{const unlocked=i===0||myProgress[i-1];const row=document.createElement('div');
-row.className='nodeRow '+(i%2===0?'left':'right');
+    row.className='nodeRow '+(i%2===0?'left':'right');
 row.innerHTML='<div class="nodeLabel"><strong>Level '+(i+1)+' · '+lv.title.split('· ')[1]+'</strong><small>'
 +(myProgress[i]?'✓ Done in '+curLang:unlocked?'Tap the circle to start':'🔒 Finish the level before')
 +(myProgress[i]&&myProgress[i].prize?' · 🎁 '+esc(myProgress[i].prize):'')+'</small></div>'
@@ -426,9 +461,12 @@ fin.innerHTML='<img src="badge-trophy.png"><p>🏁 Finish all '+LEVELS.length+' 
 road.appendChild(fin);box.appendChild(road);loadUserPrizes();
 $('partnerPrizeList').innerHTML=profile.partner_id?prizeRows(partnerProgress,'Your partner has not saved any prizes yet.')
 :'<p>Link with your partner to see their prizes.</p>';
-renderBadges();renderStories();renderBooks();showPage('home');}
+renderBadges();renderStories();renderBooks();applyRoleUI();
+if(!userRole){$('home').classList.add('hidden');$('bottomNav').classList.add('hidden');$('roleChoice').classList.remove('hidden');window.scrollTo({top:0});}
+else{$('roleChoice').classList.add('hidden');showPage(isSupporter()?'partner':'home');}}
 const TALE={
 Polish:{s:["{n} budzi się wcześnie rano i przeciąga się w łóżku.","Słońce świeci przez okno, więc {n} szybko wstaje.","Na śniadanie {n} je chleb i pije gorącą kawę.","Potem {n} wychodzi z domu i idzie {p}.","Po drodze {n} spotyka {f} i uśmiecha się szeroko.","Rozmawiają o szkole, pracy i planach na weekend.","W sklepie {n} kupuje {food} na obiad.","W domu {n} gotuje razem z {f} i śmieją się przy kuchni.","Siadają do stołu i jedzą powoli, bo jedzenie jest pyszne.","Po obiedzie grają w grę i słuchają muzyki.","Wieczorem {n} wraca do domu zmęczony, ale szczęśliwy.","Przed snem {n} czyta książkę i myśli o jutrze.","{n} mówi dobranoc i zasypia z uśmiechem.","Następnego dnia {n} pomaga {f} i czuje się dumny.","Dziękuję, mówi {f}, jesteś prawdziwym przyjacielem."]},
+Ukrainian:{s:["{n} прокидається рано вранці і потягується в ліжку.","Сонце світить у вікно, тому {n} швидко встає.","На сніданок {n} їсть хліб і п'є гарячу каву.","Потім {n} виходить з дому і йде {p}.","Дорогою {n} зустрічає {f} і широко усміхається.","Вони розмовляють про школу, роботу і вихідні.","У магазині {n} купує {food} на обід.","Вдома {n} готує разом з {f}, і вони сміються на кухні.","Вони сідають за стіл і їдять повільно, бо їжа смачна.","Після обіду вони грають у гру і слухають музику.","Увечері {n} повертається додому втомлений, але щасливий.","Перед сном {n} читає книгу і думає про завтра.","{n} каже на добраніч і засинає з усмішкою.","Наступного дня {n} допомагає {f} і пишається собою.","Дякую, каже {f}, ти справжній друг."]},
 Spanish:{s:["{n} se despierta temprano y se estira en la cama.","El sol brilla por la ventana, así que {n} se levanta rápido.","Para desayunar, {n} come pan y bebe café caliente.","Después {n} sale de casa y va {p}.","En el camino, {n} se encuentra con {f} y sonríe.","Hablan de la escuela, el trabajo y el fin de semana.","En la tienda, {n} compra {food} para la comida.","En casa, {n} cocina con {f} y se ríen en la cocina.","Se sientan a la mesa y comen despacio porque la comida está deliciosa.","Después de comer, juegan un juego y escuchan música.","Por la noche, {n} vuelve a casa cansado pero feliz.","Antes de dormir, {n} lee un libro y piensa en mañana.","{n} dice buenas noches y se duerme sonriendo.","Al día siguiente, {n} ayuda a {f} y se siente orgulloso.","Gracias, dice {f}, eres un verdadero amigo."]},
 French:{s:["{n} se réveille tôt le matin et s'étire dans son lit.","Le soleil brille par la fenêtre, alors {n} se lève vite.","Au petit déjeuner, {n} mange du pain et boit un café chaud.","Ensuite, {n} sort de la maison et va {p}.","En chemin, {n} rencontre {f} et sourit largement.","Ils parlent de l'école, du travail et du week-end.","Au magasin, {n} achète {food} pour le déjeuner.","À la maison, {n} cuisine avec {f} et ils rient dans la cuisine.","Ils s'assoient à table et mangent lentement parce que c'est délicieux.","Après le repas, ils jouent à un jeu et écoutent de la musique.","Le soir, {n} rentre fatigué mais heureux.","Avant de dormir, {n} lit un livre et pense à demain.","{n} dit bonne nuit et s'endort en souriant.","Le lendemain, {n} aide {f} et se sent fier.","Merci, dit {f}, tu es un vrai ami."]},
 German:{s:["{n} wacht früh am Morgen auf und streckt sich im Bett.","Die Sonne scheint durchs Fenster, also steht {n} schnell auf.","Zum Frühstück isst {n} Brot und trinkt heißen Kaffee.","Dann verlässt {n} das Haus und geht {p}.","Unterwegs trifft {n} {f} und lächelt breit.","Sie sprechen über Schule, Arbeit und das Wochenende.","Im Laden kauft {n} {food} für das Mittagessen.","Zu Hause kocht {n} mit {f} und sie lachen in der Küche.","Sie setzen sich an den Tisch und essen langsam, weil es lecker ist.","Nach dem Essen spielen sie ein Spiel und hören Musik.","Am Abend kommt {n} müde, aber glücklich nach Hause.","Vor dem Schlafen liest {n} ein Buch und denkt an morgen.","{n} sagt gute Nacht und schläft lächelnd ein.","Am nächsten Tag hilft {n} {f} und fühlt sich stolz.","Danke, sagt {f}, du bist ein echter Freund."]},
@@ -436,9 +474,12 @@ Italian:{s:["{n} si sveglia presto la mattina e si stiracchia a letto.","Il sole
 Portuguese:{s:["{n} acorda cedo de manhã e se espreguiça na cama.","O sol brilha pela janela, então {n} se levanta rápido.","No café da manhã, {n} come pão e bebe café quente.","Depois {n} sai de casa e vai {p}.","No caminho, {n} encontra {f} e sorri.","Eles conversam sobre a escola, o trabalho e o fim de semana.","Na loja, {n} compra {food} para o almoço.","Em casa, {n} cozinha com {f} e eles riem na cozinha.","Sentam-se à mesa e comem devagar porque está delicioso.","Depois do almoço, jogam um jogo e ouvem música.","À noite, {n} volta para casa cansado, mas feliz.","Antes de dormir, {n} lê um livro e pensa no amanhã.","{n} diz boa noite e adormece sorrindo.","No dia seguinte, {n} ajuda {f} e se sente orgulhoso.","Obrigado, diz {f}, você é um verdadeiro amigo."]},
 Dutch:{s:["{n} wordt vroeg wakker en rekt zich uit in bed.","De zon schijnt door het raam, dus {n} staat snel op.","Bij het ontbijt eet {n} brood en drinkt hete koffie.","Daarna verlaat {n} het huis en gaat {p}.","Onderweg ontmoet {n} {f} en glimlacht breed.","Ze praten over school, werk en het weekend.","In de winkel koopt {n} {food} voor de lunch.","Thuis kookt {n} met {f} en ze lachen in de keuken.","Ze gaan aan tafel zitten en eten langzaam omdat het lekker is.","Na het eten spelen ze een spel en luisteren naar muziek.","'s Avonds komt {n} moe maar gelukkig thuis.","Voor het slapen leest {n} een boek en denkt aan morgen.","{n} zegt welterusten en valt glimlachend in slaap.","De volgende dag helpt {n} {f} en voelt zich trots.","Bedankt, zegt {f}, je bent een echte vriend."]},
 Swedish:{s:["{n} vaknar tidigt på morgonen och sträcker sig i sängen.","Solen skiner genom fönstret, så {n} stiger upp snabbt.","Till frukost äter {n} bröd och dricker varmt kaffe.","Sedan lämnar {n} huset och går {p}.","På vägen möter {n} {f} och ler stort.","De pratar om skolan, jobbet och helgen.","I affären köper {n} {food} till lunch.","Hemma lagar {n} mat med {f} och de skrattar i köket.","De sätter sig vid bordet och äter långsamt för att det är gott.","Efter maten spelar de ett spel och lyssnar på musik.","På kvällen kommer {n} hem trött men glad.","Innan {n} somnar läser hen en bok och tänker på imorgon.","{n} säger god natt och somnar leende.","Nästa dag hjälper {n} {f} och känner sig stolt.","Tack, säger {f}, du är en riktig vän."]},
+Greek:{s:["{n} ξυπνά νωρίς το πρωί και τεντώνεται στο κρεβάτι.","Ο ήλιος λάμπει από το παράθυρο, οπότε {n} σηκώνεται γρήγορα.","Για πρωινό {n} τρώει ψωμί και πίνει ζεστό καφέ.","Μετά {n} φεύγει από το σπίτι και πηγαίνει {p}.","Στον δρόμο {n} συναντά {f} και χαμογελά.","Μιλούν για το σχολείο, τη δουλειά και το Σαββατοκύριακο.","Στο μαγαζί {n} αγοράζει {food} για μεσημεριανό.","Στο σπίτι {n} μαγειρεύει με {f} και γελούν στην κουζίνα.","Κάθονται στο τραπέζι και τρώνε αργά γιατί το φαγητό είναι νόστιμο.","Μετά το φαγητό παίζουν ένα παιχνίδι και ακούν μουσική.","Το βράδυ {n} γυρίζει σπίτι κουρασμένος αλλά χαρούμενος.","Πριν κοιμηθεί {n} διαβάζει ένα βιβλίο και σκέφτεται το αύριο.","{n} λέει καληνύχτα και κοιμάται χαμογελώντας.","Την επόμενη μέρα {n} βοηθά {f} και νιώθει περήφανος.","Ευχαριστώ, λέει {f}, είσαι αληθινός φίλος."]},
 Japanese:{s:["{n}は朝早く目を覚まして、ベッドで伸びをします。","窓から太陽が光っているので、{n}はすぐ起きます。","朝ごはんに{n}はパンを食べて、熱いコーヒーを飲みます。","それから{n}は家を出て、{p}行きます。","途中で{n}は{f}に会って、にっこり笑います。","二人は学校や仕事や週末のことを話します。","お店で{n}は昼ごはんのために{food}を買います。","家で{n}は{f}と料理をして、台所で笑います。","テーブルに座って、美味しいのでゆっくり食べます。","食事の後、二人はゲームをして音楽を聞きます。","夜、{n}は疲れていますが、幸せな気持ちで帰ります。","寝る前に{n}は本を読んで、明日のことを考えます。","{n}はおやすみと言って、笑顔で眠ります。","次の日、{n}は{f}を手伝って、誇らしく感じます。","ありがとう、と{f}は言います。本当の友達だね。"]},
 Korean:{s:["{n}는 아침 일찍 일어나 침대에서 기지개를 켭니다.","창문으로 햇빛이 들어와서 {n}는 빨리 일어납니다.","아침으로 {n}는 빵을 먹고 뜨거운 커피를 마십니다.","그다음 {n}는 집을 나가 {p} 갑니다.","가는 길에 {n}는 {f}를 만나 환하게 웃습니다.","둘은 학교와 일과 주말에 대해 이야기합니다.","가게에서 {n}는 점심을 위해 {food}를 삽니다.","집에서 {n}는 {f}와 요리하며 부엌에서 웃습니다.","식탁에 앉아 맛있어서 천천히 먹습니다.","식사 후 둘은 게임을 하고 음악을 듣습니다.","저녁에 {n}는 피곤하지만 행복하게 집에 돌아옵니다.","자기 전에 {n}는 책을 읽고 내일을 생각합니다.","{n}는 잘 자라고 말하고 웃으며 잠듭니다.","다음 날 {n}는 {f}를 도와주고 자랑스럽게 느낍니다.","고마워, {f}가 말합니다. 넌 진짜 친구야."]},
 Mandarin:{s:["{n}早上很早醒来，在床上伸懒腰。","阳光从窗户照进来，所以{n}很快起床。","早餐时，{n}吃面包，喝热咖啡。","然后{n}离开家，去{p}。","路上，{n}遇见了{f}，开心地笑了。","他们聊学校、工作和周末的计划。","在商店里，{n}买了{food}当午餐。","在家，{n}和{f}一起做饭，在厨房里笑。","他们坐在桌边慢慢吃，因为饭菜很好吃。","午饭后，他们玩游戏，听音乐。","晚上，{n}累了，但很开心地回到家。","睡觉前，{n}看书，想着明天。","{n}说晚安，笑着睡着了。","第二天，{n}帮助{f}，感到很自豪。","谢谢你，{f}说，你是真正的朋友。"]},
+Hindi:{s:["{n} सुबह जल्दी जागता है और बिस्तर में अंगड़ाई लेता है।","खिड़की से धूप आ रही है, इसलिए {n} जल्दी उठ जाता है।","नाश्ते में {n} रोटी खाता है और गरम कॉफ़ी पीता है।","फिर {n} घर से निकलकर {p} जाता है।","रास्ते में {n} {f} से मिलता है और मुस्कुराता है।","वे स्कूल, काम और सप्ताहांत की बातें करते हैं।","दुकान में {n} दोपहर के खाने के लिए {food} खरीदता है।","घर पर {n} {f} के साथ खाना बनाता है और वे रसोई में हँसते हैं।","वे मेज़ पर बैठकर धीरे-धीरे खाते हैं क्योंकि खाना स्वादिष्ट है।","खाने के बाद वे खेल खेलते हैं और संगीत सुनते हैं।","शाम को {n} थका हुआ लेकिन खुश घर लौटता है।","सोने से पहले {n} किताब पढ़ता है और कल के बारे में सोचता है।","{n} शुभ रात्रि कहता है और मुस्कुराते हुए सो जाता है।","अगले दिन {n} {f} की मदद करता है और गर्व महसूस करता है।","धन्यवाद, {f} कहता है, तुम सच्चे दोस्त हो।"]},
+Vietnamese:{s:["{n} thức dậy sớm vào buổi sáng và vươn vai trên giường.","Ánh nắng chiếu qua cửa sổ nên {n} dậy nhanh.","Bữa sáng {n} ăn bánh mì và uống cà phê nóng.","Sau đó {n} rời nhà và đi {p}.","Trên đường {n} gặp {f} và mỉm cười.","Họ nói về trường học, công việc và cuối tuần.","Ở cửa hàng {n} mua {food} cho bữa trưa.","Ở nhà {n} nấu ăn cùng {f} và họ cười trong bếp.","Họ ngồi vào bàn và ăn chậm vì thức ăn ngon.","Sau bữa ăn họ chơi trò chơi và nghe nhạc.","Buổi tối {n} về nhà mệt nhưng vui.","Trước khi ngủ {n} đọc sách và nghĩ về ngày mai.","{n} nói chúc ngủ ngon và ngủ với nụ cười.","Ngày hôm sau {n} giúp {f} và cảm thấy tự hào.","Cảm ơn, {f} nói, bạn là người bạn thật sự."]},
 Arabic:{s:["يستيقظ {n} مبكرًا في الصباح ويتمدد في السرير.","تشرق الشمس من النافذة، فينهض {n} بسرعة.","في الفطور يأكل {n} الخبز ويشرب قهوة ساخنة.","ثم يغادر {n} البيت ويذهب {p}.","في الطريق يقابل {n} {f} ويبتسم بسعادة.","يتحدثان عن المدرسة والعمل وعطلة نهاية الأسبوع.","في المتجر يشتري {n} {food} للغداء.","في البيت يطبخ {n} مع {f} ويضحكان في المطبخ.","يجلسان إلى الطاولة ويأكلان ببطء لأن الطعام لذيذ.","بعد الغداء يلعبان لعبة ويستمعان إلى الموسيقى.","في المساء يعود {n} إلى البيت متعبًا لكنه سعيد.","قبل النوم يقرأ {n} كتابًا ويفكر في الغد.","يقول {n} تصبح على خير وينام مبتسمًا.","في اليوم التالي يساعد {n} {f} ويشعر بالفخر.","شكرًا، يقول {f}، أنت صديق حقيقي."]}
 };
 const TALE_EN={s:["{n} wakes up early in the morning and stretches in bed.","Sunlight shines through the window, so {n} gets up quickly.","For breakfast, {n} eats bread and drinks hot coffee.","Then {n} leaves the house and goes {p}.","On the way, {n} meets {f} and smiles widely.","They talk about school, work, and plans for the weekend.","At the store, {n} buys {food} for lunch.","At home, {n} cooks together with {f}, and they laugh in the kitchen.","They sit at the table and eat slowly because the food is delicious.","After lunch, they play a game and listen to music.","In the evening, {n} comes home tired but happy.","Before bed, {n} reads a book and thinks about tomorrow.","{n} says good night and falls asleep smiling.","The next day, {n} helps {f} and feels proud.","Thank you, says {f}, you are a true friend."]};
@@ -481,6 +522,7 @@ const BOOK_TOPICS=[["the road home","bread","the long journey home"],["the city"
 ["the autumn park","apples","golden autumn"],["the village square","cake","telling stories"]];
 const TALE_FRAME={
 Polish:["Dzisiejsza historia nazywa się „{title}”.","Cały dzień {n} myśli o tym: {activity}.","I tak kończy się historia „{title}”."],
+Ukrainian:["Сьогоднішня історія називається «{title}».","Цілий день {n} думає про {activity}.","І так закінчується історія «{title}»."],
 Spanish:["La historia de hoy se llama «{title}».","Todo el día {n} piensa en {activity}.","Y así termina la historia «{title}»."],
 French:["L'histoire d'aujourd'hui s'appelle « {title} ».","Toute la journée, {n} pense à {activity}.","Et c'est ainsi que se termine « {title} »."],
 German:["Die Geschichte von heute heißt „{title}“.","Den ganzen Tag denkt {n} an {activity}.","Und so endet die Geschichte „{title}“."],
@@ -488,13 +530,16 @@ Italian:["La storia di oggi si chiama «{title}».","Tutto il giorno {n} pensa a
 Portuguese:["A história de hoje chama-se «{title}».","O dia todo {n} pensa em {activity}.","E assim termina a história «{title}»."],
 Dutch:["Het verhaal van vandaag heet '{title}'.","De hele dag denkt {n} aan {activity}.","En zo eindigt het verhaal '{title}'."],
 Swedish:["Dagens berättelse heter \"{title}\".","Hela dagen tänker {n} på {activity}.","Och så slutar berättelsen \"{title}\"."],
+Greek:["Η σημερινή ιστορία λέγεται «{title}».","Όλη μέρα {n} σκέφτεται {activity}.","Και έτσι τελειώνει η ιστορία «{title}»."],
 Japanese:["今日のお話は「{title}」です。","{n}は一日中、{activity}のことを考えます。","こうして「{title}」のお話は終わります。"],
 Korean:["오늘 이야기의 제목은 '{title}'입니다.","{n}는 하루 종일 {activity}를 생각합니다.","이렇게 '{title}' 이야기가 끝납니다."],
 Mandarin:["今天的故事叫《{title}》。","{n}一整天都在想{activity}。","《{title}》的故事就这样结束了。"],
+Hindi:["आज की कहानी का नाम है “{title}”।","पूरे दिन {n} {activity} के बारे में सोचता है।","और इस तरह “{title}” की कहानी खत्म होती है。"],
+Vietnamese:["Câu chuyện hôm nay có tên là “{title}”.","Cả ngày {n} nghĩ về {activity}.","Và câu chuyện “{title}” kết thúc như vậy."],
 Arabic:["قصة اليوم اسمها «{title}».","طوال اليوم يفكر {n} في {activity}.","وهكذا تنتهي قصة «{title}»."],
 English:["Today's story is called \"{title}\".","All day, {n} thinks about {activity}.","And that is how \"{title}\" ends."]};
 function talePages(seed,pageCount,perPage,title,topic){
-const tale=TALE[curLang]||TALE.Polish,frame=TALE_FRAME[curLang]||TALE_FRAME.English,eFrame=TALE_FRAME.English;
+const tale=TALE[curLang]||TALE_EN,frame=TALE_FRAME[curLang]||TALE_FRAME.English,eFrame=TALE_FRAME.English;
 const[hero,friend]=HEROES[seed%HEROES.length],[place,food,activity]=topic;
 const fill=tpl=>tpl.replaceAll("{n}",hero).replaceAll("{f}",friend).replaceAll("{p}",place)
 .replaceAll("{food}",food).replaceAll("{title}",title).replaceAll("{activity}",activity);
@@ -541,6 +586,7 @@ back.textContent=dir>0?readerPages[next].left:readerPages[next].right;
 leaf.appendChild(front);leaf.appendChild(back);wrap.appendChild(leaf);
 setTimeout(()=>{readerIdx=next;drawReader();},460);setTimeout(()=>leaf.remove(),920);}
 function closeReader(){showPage(readerFrom);}
+// ---------- Challenge Arena ----------
 const CHALLENGE_GROUPS=[{name:'Easy',icon:'🌱',grad:'linear-gradient(135deg,#22c55e,#15803d)',mult:1},
 {name:'Medium',icon:'🔥',grad:'linear-gradient(135deg,#f59e0b,#d97706)',mult:1.5},
 {name:'Hard',icon:'💀',grad:'linear-gradient(135deg,#ef4444,#991b1b)',mult:2.5},
@@ -549,71 +595,84 @@ const CHALLENGE_GROUPS=[{name:'Easy',icon:'🌱',grad:'linear-gradient(135deg,#2
 {name:'Marathon',icon:'🏃',grad:'linear-gradient(135deg,#0ea5e9,#0369a1)',mult:1.5}];
 const CHALLENGE_MODES=[];
 CHALLENGE_GROUPS.forEach(g=>[10,15,20,30,40,50].forEach(n=>CHALLENGE_MODES.push(
-{id:g.name.toLowerCase()+n,group:g.name,icon:g.icon,grad:g.grad,label:n+' questions',n,
-t:(g.name==='Speed'||g.name==='Hard')?n*3:n*6,reverse:g.name==='Reverse',gems:Math.round(n*g.mult)})));
-function dailyMode(){const seed=todayKey().split('-').reduce((a,x)=>a+parseInt(x),0);
-return CHALLENGE_MODES[seed%CHALLENGE_MODES.length];}
-function renderDailyChallenge(){const m=dailyMode(),done=localStorage.getItem('loomingoDailyDone')===todayKey();
+{id:g.name.toLowerCase()+n,group:g.name,icon:g.icon,mult:g.mult,label:n+' questions',n,
+t:(g.name==='Speed'||g.name==='Hard')?n*3:n*6,reverse:g.name==='Reverse'})));
+function challengeReward(m){return Math.round(m.n*m.mult);}
+function bestScore(id){return parseInt(localStorage.getItem('loomingoBest_'+id)||'0');}
+function renderDailyChallenge(){
+const dayNum=Math.floor(Date.now()/864e5);
+const m=CHALLENGE_MODES[dayNum%CHALLENGE_MODES.length];
+const done=localStorage.getItem('loomingoDailyDone')===todayKey();
 $('dailyChallenge').innerHTML='<div class="dailyCard"><h3>🌟 Daily Challenge</h3>'
-+'<p>'+m.icon+' '+m.group+' · '+m.label+' · ⏱ '+m.t+'s · 💎 '+(m.gems*2)+' gems (double!)</p>'
-+(done?'<p>✅ Done today — come back tomorrow!</p>'
-:'<button class="dailyBtn" onclick="startChallenge(\''+m.id+'\',true)">⚔️ Play daily challenge</button>')+'</div>';}
++'<p>'+m.icon+' '+m.group+' · '+m.label+' · ⏱️ '+m.t+'s · win 💎 '+(challengeReward(m)*2)+' gems (double!)</p>'
++(done?'<p>✅ Done today — come back tomorrow for a new one!</p>'
+:'<button class="dailyBtn" onclick="startDailyChallenge()">⚔️ Play today\'s challenge</button>')
++'</div>';}
+function startDailyChallenge(){
+const dayNum=Math.floor(Date.now()/864e5);
+const m=CHALLENGE_MODES[dayNum%CHALLENGE_MODES.length];
+startChallenge(m.id,true);}
 function renderChallengeModes(){$('challengeModes').innerHTML=CHALLENGE_GROUPS.map(g=>
-'<div class="chGroup"><h4>'+g.icon+' '+g.name+'</h4><div class="chGrid">'
-+CHALLENGE_MODES.filter(m=>m.group===g.name).map(m=>{const best=localStorage.getItem('loomingoBest_'+m.id);
+'<div class="chGroup"><h4>'+g.icon+' '+g.name+' <small style="color:#94a3b8">win up to 💎 '+challengeReward({n:50,mult:g.mult})+'</small></h4><div class="chGrid">'
++CHALLENGE_MODES.filter(m=>m.group===g.name).map(m=>{const best=bestScore(m.id);
 return '<button class="chCard" style="background:'+g.grad+'" onclick="startChallenge(\''+m.id+'\')">'
 +'<span class="chIcon">'+g.icon+'</span><strong>'+m.label+'</strong><small>⏱ '+m.t+'s</small>'
-+'<span class="chGems">💎 win '+m.gems+'</span>'
-+(best?'<span class="chBestTag">🏅 best '+best+'</span>':'')+'</button>';}).join('')
++'<span class="chGems">💎 '+challengeReward(m)+'</span>'
++(best?'<span class="chBestTag">🏅 Best '+best+'/'+m.n+'</span>':'')
++'</button>';}).join('')
 +'</div></div>').join('');}
-function startChallenge(diff,isDaily){const cfg=CHALLENGE_MODES.find(m=>m.id===diff)||{n:10,t:90,reverse:false,gems:10};
-chMode=cfg;chIsDaily=!!isDaily;chDiff=cfg.reverse?'reverse':diff;
-const pool=[...LANGS[curLang].phrases];chQs=[];
+function updateCombo(){const el=$('chCombo');
+el.textContent='🔥 Combo ×'+chCombo+(chCombo>=5?' ON FIRE!':chCombo>=3?' Nice!':'');
+el.classList.toggle('hot',chCombo>=3);}
+function startChallenge(diff,isDaily){const cfg=CHALLENGE_MODES.find(m=>m.id===diff)||CHALLENGE_MODES[0];
+chMode=Object.assign({},cfg,{daily:!!isDaily});
+chDiff=cfg.reverse?'reverse':diff;const pool=[...LANGS[curLang].phrases];chQs=[];
 while(chQs.length<cfg.n)chQs.push(pool[Math.floor(Math.random()*pool.length)]);
-chIdx=0;chScore=0;chTime=cfg.t;chCombo=0;chBestCombo=0;
-$('challengeBox').classList.remove('hidden');$('chBest').textContent='';playSound('spin');
+chIdx=0;chScore=0;chTime=cfg.t;chTotalTime=cfg.t;chCombo=0;chBestCombo=0;
+$('challengeBox').classList.remove('hidden');$('chBest').textContent='';playSound('spin');updateCombo();
 clearInterval(chTimerId);
-chTimerId=setInterval(()=>{chTime--;$('chTimer').textContent=chTime;
-$('chTimerBar').style.width=Math.max(0,chTime/cfg.t*100)+'%';
+chTimerId=setInterval(()=>{chTime--;$('chTimer').textContent=Math.max(0,chTime);
+$('chTimerBar').style.width=Math.max(0,chTime/chTotalTime*100)+'%';
 if(chTime<=5&&chTime>0)playSound('click');
 if(chTime<=0)endChallenge();},1000);
-$('chTimerBar').style.width='100%';
 askChallenge();$('challengeBox').scrollIntoView({behavior:'smooth'});}
 function askChallenge(){if(chIdx>=chQs.length)return endChallenge();
 const[phrase,pron,en]=chQs[chIdx],reverse=chDiff==='reverse';
 $('chProg').style.width=chIdx/chQs.length*100+'%';
-$('chTimer').textContent=chTime;$('chScore').textContent=chScore+'/'+chQs.length;
-const combo=$('chCombo');
-combo.textContent=chCombo>=5?'🔥 ON FIRE ×'+chCombo:'🔥 Combo ×'+chCombo;
-combo.classList.toggle('hot',chCombo>=5);
+$('chTimer').textContent=Math.max(0,chTime);
+$('chTimerBar').style.width=Math.max(0,chTime/chTotalTime*100)+'%';
+$('chScore').textContent=chScore+'/'+chQs.length;
 $('chPhrase').textContent=reverse?en:phrase;
 $('chPron').textContent=reverse?'How do you say this?':'sounds like: '+pron;$('chMsg').textContent='';
 const answer=reverse?phrase:en;
 const pool=LANGS[curLang].phrases.map(x=>reverse?x[0]:x[2]).filter(x=>x!==answer);
 const wrong=shuffle([...new Set(pool)]).slice(0,3),box=$('chChoices');box.innerHTML='';
 shuffle([answer,...wrong]).forEach(o=>{const b=document.createElement('button');b.className='choice';b.textContent=o;
-b.onclick=()=>{if(o===answer){chScore++;chCombo++;chBestCombo=Math.max(chBestCombo,chCombo);
-playSound('correct');if(chCombo>0&&chCombo%5===0)confettiBurst(40);}
-else{chCombo=0;playSound('wrong');}chIdx++;askChallenge();};
+b.onclick=()=>{if(o===answer){chScore++;chCombo++;chBestCombo=Math.max(chBestCombo,chCombo);playSound('correct');
+if(chCombo>0&&chCombo%5===0)confettiBurst(40);}
+else{chCombo=0;playSound('wrong');}
+updateCombo();chIdx++;askChallenge();};
 box.appendChild(b);});}
 async function endChallenge(){clearInterval(chTimerId);
 const won=chScore>=Math.ceil(chQs.length*.7);
-const bestKey='loomingoBest_'+(chMode?chMode.id:'x');
-const prevBest=parseInt(localStorage.getItem(bestKey)||'0');
-if(chScore>prevBest)localStorage.setItem(bestKey,String(chScore));
-$('chPhrase').textContent=won?'🏆 You win!':'⏱ Challenge over';
+const perfect=chScore===chQs.length;
+let reward=0;
+if(won&&chMode){reward=challengeReward(chMode)*(chMode.daily?2:1)+(perfect?25:0);
+profile.gems=(profile.gems||0)+reward;await saveWallet();}
+if(chMode){const prev=bestScore(chMode.id);
+if(chScore>prev)localStorage.setItem('loomingoBest_'+chMode.id,String(chScore));
+$('chBest').textContent='🏅 Best score ('+chMode.group+' '+chMode.n+'): '+Math.max(prev,chScore)+'/'+chQs.length
++' · 🔥 Best combo: ×'+chBestCombo;}
+if(chMode&&chMode.daily&&won)localStorage.setItem('loomingoDailyDone',todayKey());
+$('chPhrase').textContent=perfect?'👑 PERFECT!':won?'🏆 You win!':'⏱ Challenge over';
 $('chPron').textContent='Score: '+chScore+' / '+chQs.length;$('chChoices').innerHTML='';
-$('chCombo').textContent='🔥 Best combo ×'+chBestCombo;
-$('chBest').textContent='🏅 Best score here: '+Math.max(prevBest,chScore)+' / '+chQs.length;
-if(won){confettiBurst(120);playSound('win');
-let gems=(chMode?chMode.gems:10)+(chScore===chQs.length?25:0);
-if(chIsDaily){gems*=2;localStorage.setItem('loomingoDailyDone',todayKey());}
-profile.gems=(profile.gems||0)+gems;
+$('chProg').style.width='100%';$('chTimerBar').style.width='0%';
+$('chMsg').textContent=won?'💎 +'+reward+' gems'+(perfect?' (includes +25 perfect bonus!)':'')+' Badge progress saved!'
+:'Get 70% to win gems. So close — run it back! 💪';
+if(won){confettiBurst(perfect?180:110);playSound('win');renderDailyChallenge();renderChallengeModes();
 const n=(profile.challenges_won||0)+1;profile.challenges_won=n;
-await sb.from('profiles').update({challenges_won:n}).eq('id',me.id);
-await saveWallet();renderBadges();renderDailyChallenge();renderChallengeModes();
-$('chMsg').textContent='💎 +'+gems+' gems! '+(chScore===chQs.length?'Perfect score bonus included! ':'')+'Badge progress saved!';}
-else{playSound('wrong');$('chMsg').textContent='Get 70% to win gems. Try again!';}}
+await sb.from('profiles').update({challenges_won:n}).eq('id',me.id);renderBadges();}
+else playSound('wrong');}
 function startLevel(i){curLevel=i;part=1;curQ=0;score=0;xp=0;streak=0;
 $('xpCount').textContent=0;$('streakLabel').textContent='';$('lessonMascot').src='logo-waving.png';
 levelPhrases=LEVELS[i].phrases;questions=shuffle([...levelPhrases]);
@@ -684,8 +743,9 @@ function spinWheel(){buildWheel();playSound('spin');const seg=360/PRIZE_IDEAS.le
 const pick=Math.floor(Math.random()*PRIZE_IDEAS.length);lastPrize=PRIZE_IDEAS[pick];
 wheelRotation+=360*5+((360-(pick*seg+seg/2))-(wheelRotation%360)+360)%360;
 $('prizeWheel').style.transform='rotate('+wheelRotation+'deg)';
-$('wheelResult').textContent='Spinning... 🎡';$('saveDreamBtn').classList.remove('hidden');
+$('wheelResult').textContent='Spinning... 🎡';$('saveDreamBtn').classList.add('hidden');
 setTimeout(async()=>{$('wheelResult').textContent='🎉 You landed on: '+lastPrize;
+$('saveDreamBtn').classList.remove('hidden');
 confettiBurst(140);playSound('win');$('popupPrize').textContent=lastPrize;
 $('prizePopup').classList.remove('hidden');
 const{error}=await sb.from('user_prizes').insert({user_id:me.id,title:lastPrize});
@@ -694,17 +754,116 @@ loadUserPrizes();},4300);}
 function closePrizePopup(){$('prizePopup').classList.add('hidden');}
 function saveDreamPrize(){if(!lastPrize)return;localStorage.setItem('loomingoDreamPrize',lastPrize);
 $('dreamPrize').textContent='💭 Your dream prize: '+lastPrize+' — finish a level and make it real!';confettiBurst(50);}
+
+// ---------- Call Loomi: premium daily speaking conversation ----------
+const CALL_TOPICS=[
+{title:'Meeting the family',icon:'🏠',desc:'Greetings, names and making a great first impression.',idx:[0,1,3,4,28],prompts:['Say hello politely.','Wish everyone a good morning.','Ask how they are doing.','Say that you are doing well.','Say it is nice to meet them.']},
+{title:'At the dinner table',icon:'🍽️',desc:'Food, thanks and surviving family dinner.',idx:[2,13,14,15,16],prompts:['Say thank you.','Name something delicious on the table.','Wish everyone a good meal.','Ask for water.','Ask for coffee.']},
+{title:'A sweet goodnight',icon:'🌙',desc:'Warm words before bed.',idx:[5,12,26,18,19],prompts:['Say goodbye for tonight.','Say I love you.','Say I miss you.','Talk about today.','Talk about tomorrow.']},
+{title:'Around town',icon:'🛍️',desc:'Shopping, prices and asking for help.',idx:[22,23,25,27,6],prompts:['Talk about going to a store.','Say you are going home.','Ask how much something costs.','Ask for help.','Say excuse me politely.']},
+{title:'How are you really?',icon:'💛',desc:'Feelings, tired days and happy moments.',idx:[3,4,24,25,26],prompts:['Ask how your partner is.','Say you are good.','Say you are happy.','Say you are tired.','Say you miss them.']},
+{title:'Morning together',icon:'☀️',desc:'Coffee, breakfast and starting the day.',idx:[1,15,16,17,18],prompts:['Say good morning.','Talk about water.','Talk about coffee.','Talk about bread.','Talk about today.']},
+{title:'Family names',icon:'👨‍👩‍👧',desc:'Parents, home and the people you love.',idx:[7,8,9,11,12],prompts:['Talk about mom.','Talk about dad.','Talk about family.','Talk about home.','Say I love you.']},
+{title:'Lost in translation',icon:'🧭',desc:'The phrases that save you when you are stuck.',idx:[26,27,24,2,3],prompts:['Say you do not understand.','Ask for help.','Ask where something is.','Say thank you.','Say please.']},
+{title:'Celebration day',icon:'🎉',desc:'Birthdays, cheers and good luck.',idx:[28,29,27,2,12],prompts:['Wish someone happy birthday or good luck.','Say cheers.','Wish them luck.','Say thank you.','Say I love you.']},
+{title:'Work and school',icon:'💼',desc:'Busy days and future plans.',idx:[20,21,18,19,25],prompts:['Talk about work.','Talk about school.','Talk about today.','Talk about tomorrow.','Say you are tired.']},
+{title:'Going home',icon:'🚪',desc:'Ending the day and heading back.',idx:[23,11,5,6,12],prompts:['Say you are going home.','Talk about home.','Say goodbye.','Say see you later.','Say I love you.']},
+{title:'Polite and charming',icon:'✨',desc:'Small words that make a big impression.',idx:[2,3,6,28,29],prompts:['Say thank you.','Say please.','Say excuse me.','Say nice to meet you.','Say cheers.']},
+{title:'Weekend plans',icon:'🧺',desc:'Tomorrow, food and time together.',idx:[19,13,14,4,24],prompts:['Talk about tomorrow.','Talk about food.','Wish a good meal.','Say things are good.','Say you are happy.']},
+{title:'Love language basics',icon:'💌',desc:'The sweetest phrases to say out loud.',idx:[12,26,0,4,28],prompts:['Say I love you.','Say I miss you.','Say hello.','Say you are good.','Say nice to meet you.']}];
+let callTurn=0,callResults=[],callRecognition=null,callListening=false;
+const callTopicToday=()=>CALL_TOPICS[Math.floor(Date.now()/864e5)%CALL_TOPICS.length];
+const callPhrases=topic=>topic.idx.map(i=>LANGS[curLang].phrases[i%LANGS[curLang].phrases.length]);
+function callHistoryKey(){return 'loomingoCallHistory_'+(me?me.id:'guest');}
+function renderCall(){if(!profile)return;const topic=callTopicToday(),phrases=callPhrases(topic);
+$('callTopic').innerHTML='<div class="callTopicCard"><span>'+topic.icon+'</span><div><small>Today · '+new Date().toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})+'</small><strong>'+topic.title+'</strong><p>'+topic.desc+'</p></div></div>';
+$('callSummaryCard').classList.add('hidden');$('callMsg').textContent='';
+if(!profile.is_pro){$('callMain').innerHTML='<div class="callLocked"><div class="callBlur"><p>📞 Loomi is calling…</p><div class="phrase">'+esc(phrases[0][0])+'</div><p class="pron">sounds like: '+esc(phrases[0][1])+'</p></div><div class="callLockOverlay"><div style="font-size:54px">🔒</div><h3>Call Loomi is Pro</h3><p>Unlock a new speaking conversation every day, pronunciation scoring, and a report of the exact words to practise.</p><button class="gemBuy" onclick="showPage(\'pro\')">💎 Unlock with Loomingo Pro</button></div></div>';return;}
+const history=JSON.parse(localStorage.getItem(callHistoryKey())||'[]');
+const doneToday=history.find(x=>x.day===todayKey()&&x.language===curLang);
+$('callMain').innerHTML='<p><strong>5 speaking turns</strong> in '+LANGS[curLang].flag+' '+curLang+'. Loomi listens, scores your pronunciation, and builds your practice list.</p>'
++(doneToday?'<p>✅ Today\'s call is done — score <strong>'+doneToday.score+'%</strong>. You can practise again for fun.</p>':'')
++'<button class="spinBtn" onclick="startCall()">📞 Start today\'s call</button>'
++(history.length?'<p style="margin-top:14px">Last calls: '+history.slice(0,3).map(x=>x.day+' · '+x.score+'%').join(' &nbsp;·&nbsp; ')+'</p>':'');}
+function startCall(){if(!profile||!profile.is_pro)return showPage('pro');
+callTurn=0;callResults=[];$('callSummaryCard').classList.add('hidden');drawCallTurn();playSound('spin');}
+function drawCallTurn(){const topic=callTopicToday(),phrases=callPhrases(topic),p=phrases[callTurn];
+$('callMain').innerHTML='<div class="callStage"><div class="callAvatar">📞</div><p><strong>Loomi:</strong> '+esc(topic.prompts[callTurn])+'</p>'
++'<div class="bar"><div style="width:'+(callTurn/phrases.length*100)+'%"></div></div>'
++'<small>Turn '+(callTurn+1)+' of '+phrases.length+' · Say this in '+curLang+':</small>'
++'<div class="phrase">'+esc(p[0])+'</div><p class="pron">sounds like: '+esc(p[1])+'<br>means: '+esc(p[2])+'</p>'
++'<div class="row"><button class="ghost" onclick="speakCallPhrase()">🔊 Hear Loomi say it</button>'
++'<button id="callMicBtn" class="spinBtn" onclick="listenCall()">🎤 Tap and speak</button></div>'
++'<p id="callHeard"></p>'
++'<div class="row"><input id="callTyped" placeholder="No microphone? Type what you said" onkeydown="if(event.key===\'Enter\')submitTypedCall()"><button class="ghost" onclick="submitTypedCall()">Check typed</button></div>'
++'<button class="ghost" onclick="skipCallTurn()">Skip this phrase</button></div>';
+setTimeout(speakCallPhrase,350);}
+function speakCallPhrase(){const p=callPhrases(callTopicToday())[callTurn];if(!p)return;
+const u=new SpeechSynthesisUtterance(p[0]);u.lang=LANGS[curLang].voice||'en-US';u.rate=.82;speechSynthesis.cancel();speechSynthesis.speak(u);}
+const callWords=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(Boolean);
+function scoreCall(expected,heard){const exp=callWords(expected),got=callWords(heard),used=new Set();let matched=0;const missed=[];
+exp.forEach(w=>{const i=got.findIndex((g,j)=>g===w&&!used.has(j));if(i>=0){used.add(i);matched++;}else missed.push(w);});
+return{score:exp.length?Math.round(matched/exp.length*100):0,missed,heard};}
+function finishCallTurn(heard,typed){const p=callPhrases(callTopicToday())[callTurn],result=scoreCall(p[0],heard);
+callResults.push({expected:p[0],pron:p[1],meaning:p[2],heard:heard||'(nothing heard)',score:result.score,missed:result.missed,typed:!!typed});
+playSound(result.score>=70?'correct':'wrong');if(result.score>=90)confettiBurst(45);
+$('callMain').innerHTML='<div class="callStage"><div style="font-size:58px">'+(result.score>=90?'🌟':result.score>=70?'💙':'🎤')+'</div>'
++'<h3>'+result.score+'% clear</h3><p>You said: <strong>'+esc(heard||'(nothing heard)')+'</strong></p>'
++(result.missed.length?'<p>Words to practise: '+result.missed.map(w=>'<span class="badge">'+esc(w)+'</span>').join(' ')+'</p>':'<p>Every word landed. Beautiful!</p>')
++'<div class="row"><button class="ghost" onclick="drawCallTurn()">↩️ Try again</button><button onclick="nextCallTurn()">'+(callTurn>=4?'See my report 🎉':'Next turn →')+'</button></div></div>';}
+function nextCallTurn(){callTurn++;if(callTurn>=5)return finishCall();drawCallTurn();}
+function skipCallTurn(){finishCallTurn('',false);}
+function submitTypedCall(){const v=$('callTyped').value.trim();if(!v)return $('callMsg').textContent='Type the phrase first, or tap the microphone.';finishCallTurn(v,true);}
+function listenCall(){const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!Rec){$('callMsg').textContent='🎤 Voice recognition is not supported in this browser. Try Chrome, or type what you said below.';return;}
+if(callListening&&callRecognition){callRecognition.stop();return;}
+speechSynthesis.cancel();callRecognition=new Rec();callRecognition.lang=LANGS[curLang].voice||'en-US';
+callRecognition.interimResults=true;callRecognition.maxAlternatives=1;callListening=true;
+const btn=$('callMicBtn');if(btn)btn.textContent='🔴 Listening… tap to stop';
+let finalText='';
+callRecognition.onresult=e=>{let interim='';for(const r of e.results){if(r.isFinal)finalText+=r[0].transcript;else interim+=r[0].transcript;}
+const heard=$('callHeard');if(heard)heard.textContent='I hear: '+(finalText||interim);};
+callRecognition.onerror=e=>{callListening=false;$('callMsg').textContent=e.error==='not-allowed'?'🎤 Microphone permission was blocked. Allow microphone access, or type below.':'🎤 I could not hear that ('+e.error+'). Try again closer to the microphone.';const b=$('callMicBtn');if(b)b.textContent='🎤 Tap and speak';};
+callRecognition.onend=()=>{callListening=false;if(finalText.trim())finishCallTurn(finalText.trim(),false);else{const b=$('callMicBtn');if(b)b.textContent='🎤 Tap and speak';}};
+try{callRecognition.start();}catch(e){callListening=false;$('callMsg').textContent='🎤 Microphone could not start. Try again.';}}
+async function finishCall(){const topic=callTopicToday();
+const avg=callResults.length?Math.round(callResults.reduce((a,r)=>a+r.score,0)/callResults.length):0;
+const practice=[...new Set(callResults.flatMap(r=>r.missed))];
+const history=JSON.parse(localStorage.getItem(callHistoryKey())||'[]');
+const firstToday=!history.some(x=>x.day===todayKey()&&x.language===curLang);
+history.unshift({day:todayKey(),language:curLang,topic:topic.title,score:avg,practice});
+localStorage.setItem(callHistoryKey(),JSON.stringify(history.slice(0,30)));
+let reward='';
+if(firstToday&&profile){const gems=avg>=90?30:avg>=70?20:10;profile.gems=(profile.gems||0)+gems;profile.xp_total=(profile.xp_total||0)+25;await saveWallet();reward='💎 +'+gems+' gems · ⭐ +25 XP for today\'s call.';}
+$('callMain').innerHTML='<div class="callStage"><img class="mascot" src="logo-party.png" alt=""><h3>Call complete!</h3><div class="gemBanner">'+avg+'%</div><p>'+(avg>=90?'Loomi understood almost everything. Star student! 🌟':avg>=70?'Great conversation — just a few sounds to polish. 💙':'Good brave speaking! Your practice words are below.')+'</p><p>'+reward+'</p><button class="spinBtn" onclick="startCall()">📞 Practise again</button></div>';
+$('callSummary').innerHTML='<p><strong>Topic:</strong> '+topic.icon+' '+esc(topic.title)+' · '+LANGS[curLang].flag+' '+curLang+'</p>'
++(practice.length?'<p><strong>Words you pronounced unclearly:</strong><br>'+practice.map(w=>'<span class="badge">'+esc(w)+'</span>').join(' ')+'</p>':'<p>✅ No unclear words — every phrase was understood.</p>')
++callResults.map((r,i)=>'<div class="infoRow"><span>'+(i+1)+'. '+esc(r.expected)+'<br><small>Heard: '+esc(r.heard)+(r.typed?' (typed)':'')+'</small></span><strong>'+r.score+'%</strong></div>').join('')
++'<p>Tomorrow Loomi will call with a brand-new topic. 📞</p>';
+$('callSummaryCard').classList.remove('hidden');confettiBurst(avg>=70?140:70);playSound('win');
+$('callSummaryCard').scrollIntoView({behavior:'smooth'});}
+
+// ---------- Session restore: refresh must NOT return to login ----------
+let restoring=false;
 async function restoreSession(){
-  const { data } = await sb.auth.getSession();
-  if(data.session){
-    me = data.session.user;
-    $('auth').classList.add('hidden');
-    try { await showHome(); }
-    catch(e){ console.error(e); $('auth').classList.remove('hidden'); msg('Session found but loading failed: '+e.message); }
-  }
+if(restoring)return;restoring=true;
+try{
+const{data,error}=await sb.auth.getSession();
+if(error)throw error;
+if(data.session){
+me=data.session.user;
+$('auth').classList.add('hidden');
+await showHome();
+}
+}catch(e){
+console.error('Session restore failed:',e);
+$('auth').classList.remove('hidden');
+msg('Session found but loading failed: '+e.message);
+}finally{restoring=false;}
 }
 restoreSession();
-sb.auth.onAuthStateChange((event, session)=>{
-  if(event==='SIGNED_IN' && session && !me){ me=session.user; showHome(); }
-  if(event==='PASSWORD_RECOVERY'){ msg('Log in, then set your new password in Settings.'); }
+sb.auth.onAuthStateChange((event,session)=>{
+if(event==='SIGNED_IN'&&session&&!me){me=session.user;$('auth').classList.add('hidden');showHome().catch(e=>{console.error(e);msg('Loading failed: '+e.message);});}
+if(event==='SIGNED_OUT'){me=null;profile=null;userRole=null;}
+if(event==='PASSWORD_RECOVERY'){msg('You are signed in from the reset link — set your new password in Settings.');}
 });

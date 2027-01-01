@@ -15,6 +15,7 @@
     <div id="userMenu" class="userMenu hidden">
       <button onclick="showPage('profile')">👤 Profile</button>
       <button onclick="showPage('leaderboard')">🏆 Leaderboard</button>
+      <button onclick="showPage('call')">📞 Call Loomi <span class="badge">PRO</span></button>
       <button onclick="showPage('pro')">💎 Loomingo Pro</button>
       <button onclick="showPage('settings')">⚙️ Settings</button>
       <button onclick="logout()">🚪 Log out</button>
@@ -36,14 +37,37 @@
     <p id="authMsg"></p>
     <p style="text-align:center">New here? Create Account. Already have one? Login.</p>
   </section>
+  <section id="roleChoice" class="card hidden" style="text-align:center">
+    <img class="mascot roleMascot" src="logo-waving.png" alt="Loomingo mascot waving">
+    <h2>How are you two doing this? 💙</h2>
+    <p>Pick your superpower. You can change it later in Settings.</p>
+    <div class="roleGrid">
+      <button class="roleBtn learnerRole" onclick="chooseRole('learner')">
+        <img src="badge-book.png" alt="">
+        <span>📚 I'm learning their language</span>
+        <small>Lessons, streaks and prizes — time to earn that date!</small>
+      </button>
+      <button class="roleBtn supporterRole" onclick="chooseRole('supporter')">
+        <img src="badge-heart.png" alt="">
+        <span>💌 I'm here to support my partner</span>
+        <small>See their progress, cheer them on and send messages.</small>
+      </button>
+      <button class="roleBtn bothRole" onclick="chooseRole('both')">
+        <img src="badge-globe.png" alt="">
+        <span>💙 We're learning + supporting</span>
+        <small>Best of both — full app, lessons and partner progress.</small>
+      </button>
+    </div>
+    <p id="roleMsg"></p>
+  </section>
   <main id="home" class="hidden">
-    <section id="page-home">
       <div class="walletBar">
         <span id="heartsDisplay">❤️❤️❤️❤️❤️</span>
         <span>⭐ <strong id="xpTotal">0</strong> XP</span>
         <span>💎 <strong id="gemCount">0</strong></span>
         <button class="shopBtn" onclick="showPage('shop')">🛍️ Shop</button>
       </div>
+    <section id="page-home">
       <div class="card" id="partnerCard">
         <button class="closeX" onclick="hidePartnerCard()" title="Close">✕</button>
         <h2 id="hello">Hello!</h2>
@@ -70,6 +94,9 @@
             <span id="streakCount">0</span>
             <small>day streak 🔥</small>
             <small id="goalMini">0 / 15 min today</small>
+          </button>
+          <button class="funBtn callBtn" onclick="showPage('call')">
+            <img src="logo-waving.png" alt=""><span>📞 Call Loomi</span><small>daily speaking · Pro</small>
           </button>
           <button class="funBtn prizesBtn" onclick="showPage('prizes')">
             <img src="badge-gift.png" alt=""><span>Prizes</span><small>wheel + your prizes</small>
@@ -125,6 +152,7 @@
         <div class="prize"><strong>🎉 First 100 users get 50% OFF forever!</strong>
         <p id="founderSpots" style="margin:8px 0 0"></p></div>
         <div class="shopGrid" style="margin-top:16px;text-align:left">
+          <div class="shopCard"><div class="shopIcon">📞</div><strong>Call Loomi</strong><small>Daily speaking conversation + pronunciation report</small></div>
           <div class="shopCard"><div class="shopIcon">🔊</div><strong>Listen &amp; repeat</strong><small>Hear every phrase spoken</small></div>
           <div class="shopCard"><div class="shopIcon">💖</div><strong>Unlimited hearts</strong><small>Fail a level, lose nothing</small></div>
           <div class="shopCard"><div class="shopIcon">🧊</div><strong>Free streak freeze</strong><small>Every month, on us</small></div>
@@ -140,7 +168,16 @@
       </div>
     </section>
     <section id="page-partner" class="hidden">
-      <button class="backBtn" onclick="showPage('home')">← Back</button>
+      <button id="partnerBackBtn" class="backBtn" onclick="showPage('home')">← Back</button>
+      <div class="card hidden" id="supportLinkCard">
+        <h2 id="supportHello">Hello!</h2>
+        <p>Your partner code:</p>
+        <div class="code" id="supportMyCode">------</div>
+        <p>Send this code to your partner, or enter their code below. Only one person needs to enter a code — linking works both ways.</p>
+        <input id="supportLinkCode" placeholder="Enter partner code">
+        <button onclick="link('support')">🔗 Link partner</button>
+        <p id="supportLinkMsg"></p>
+      </div>
       <div class="card"><h2 id="partnerTitle">💌 Your partner</h2><div id="partnerStats"></div>
         <h3 style="margin-top:16px">Their levels</h3><div id="partnerLevels"></div></div>
       <div class="card"><h3>💬 Messages</h3>
@@ -246,6 +283,22 @@
         <p id="chBest" style="text-align:center"></p>
       </div>
     </section>
+    <section id="page-call" class="hidden">
+      <button class="backBtn" onclick="showPage('home')">← Back</button>
+      <div class="card callHero">
+        <img class="mascot callMascot" src="logo-waving.png" alt="Loomi ready for a call">
+        <div class="badge">💎 Loomingo Pro</div>
+        <h2>📞 Call Loomi</h2>
+        <p>Talk with Loomi every day. A new conversation topic unlocks daily, then Loomi tells you exactly which words sounded clear and which ones to practise.</p>
+        <div id="callTopic"></div>
+        <div id="callMain"></div>
+        <p id="callMsg" style="font-weight:800"></p>
+      </div>
+      <div class="card hidden" id="callSummaryCard">
+        <h3>🎤 Your pronunciation report</h3>
+        <div id="callSummary"></div>
+      </div>
+    </section>
     <section id="page-prizes" class="hidden">
       <button class="backBtn" onclick="showPage('home')">← Back</button>
       <div class="card" style="text-align:center">
@@ -302,6 +355,15 @@
         <h3 style="margin-top:20px">Change password</h3>
         <input id="newPass" type="password" placeholder="New password (min 6 characters)">
         <button onclick="changePassword()">Change password</button><p id="passMsg"></p>
+      </div>
+      <div class="card"><h3>💙 My role</h3>
+        <p id="setRole">Learner</p>
+        <div class="row">
+          <button id="roleLearnerBtn" class="ghost" onclick="chooseRole('learner')">📚 I'm learning</button>
+          <button id="roleSupporterBtn" class="ghost" onclick="chooseRole('supporter')">💌 I support my partner</button>
+          <button id="roleBothBtn" class="ghost" onclick="chooseRole('both')">💙 Both</button>
+        </div>
+        <p id="settingsRoleMsg"></p>
       </div>
       <div class="card"><h3>Partner</h3>
         <button class="ghost" onclick="unlinkPartner()">Unlink partner</button><p id="unlinkMsg"></p>
@@ -360,12 +422,14 @@
   </div>
 </div>
 <nav id="bottomNav" class="bottomNav hidden">
-  <button onclick="showPage('home')"><span>🏠</span>Home</button>
-  <button onclick="showPage('read')"><img src="badge-book.png" alt="">Read</button>
-  <button onclick="showPage('challenges')"><img src="badge-trophy.png" alt="">Challenges</button>
-  <button onclick="showPage('streaks')"><img src="badge-streak.png" alt="">Streaks</button>
-  <button onclick="showPage('leaderboard')"><span>🏆</span>Leaders</button>
-  <button onclick="showPage('partner')"><img src="badge-heart.png" alt="">Partner</button>
+  <button id="nav-home" onclick="showPage('home')"><span>🏠</span>Home</button>
+  <button id="nav-read" onclick="showPage('read')"><img src="badge-book.png" alt="">Read</button>
+  <button id="nav-challenges" onclick="showPage('challenges')"><img src="badge-trophy.png" alt="">Challenges</button>
+  <button id="nav-streaks" onclick="showPage('streaks')"><img src="badge-streak.png" alt="">Streaks</button>
+  <button id="nav-prizes" class="hidden" onclick="showPage('prizes')"><img src="badge-gift.png" alt="">Prizes</button>
+  <button id="nav-shop" class="hidden" onclick="showPage('shop')"><img src="badge-gift.png" alt="">Shop</button>
+  <button id="nav-leaderboard" onclick="showPage('leaderboard')"><span>🏆</span>Leaders</button>
+  <button id="nav-partner" onclick="showPage('partner')"><img src="badge-heart.png" alt="">Partner</button>
 </nav>
 <div id="confetti"></div>
 <script src="app.js"></script>
